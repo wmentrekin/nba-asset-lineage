@@ -4,7 +4,9 @@ import hashlib
 import json
 
 import httpx
-import psycopg
+
+from lineage.blobstore import BlobStore
+from lineage.db import Database, utc_timestamp
 
 FEED_URL = "https://stats.nba.com/js/data/playermovement/NBA_Player_Movement.json"
 
@@ -28,42 +30,44 @@ def fetch_payload(url: str) -> bytes:
 
 
 def store_payload(
-    conn: psycopg.Connection,
+    db: Database,
+    store: BlobStore,
     raw: bytes,
     source_url: str,
     source: str = "nba_player_movement",
 ) -> tuple[int, bool]:
-    """Validate `raw` as JSON, then insert it as a source_record (deduped by sha256).
+    """Validate `raw` as JSON, then store its bytes in the blob store and a source_record row.
 
-    Returns (source_record_id, inserted) where inserted is False if an
-    identical payload was already stored.
+    Deduped by sha256: an already-known payload costs one D1 read and no blob write.
+    Returns (source_record_id, inserted) where inserted is False if an identical payload was
+    already stored.
     """
-    payload = json.loads(raw)
+    json.loads(raw)
     payload_sha256 = hashlib.sha256(raw).hexdigest()
 
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            insert into lineage.source_record (source, source_url, payload, payload_sha256)
-            values (%s, %s, %s, %s)
-            on conflict (payload_sha256) do nothing
-            returning id
-            """,
-            (source, source_url, json.dumps(payload), payload_sha256),
+    source_record_id = _find_by_sha(db, payload_sha256)
+    inserted = source_record_id is None
+    if inserted:
+        r2_key = f"raw/{source}/{payload_sha256}.json"
+        store.put(r2_key, raw, content_type="application/json")
+        rows = db.query(
+            "INSERT INTO source_record "
+            "(source, source_url, fetched_at, payload_sha256, r2_key, byte_size) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (payload_sha256) DO NOTHING RETURNING id",
+            (source, source_url, utc_timestamp(), payload_sha256, r2_key, len(raw)),
         )
-        row = cur.fetchone()
-        if row is not None:
-            conn.commit()
-            source_record_id = row[0]
-            inserted = True
-        else:
-            cur.execute(
-                "select id from lineage.source_record where payload_sha256 = %s",
-                (payload_sha256,),
-            )
-            source_record_id = cur.fetchone()[0]
+        if rows:
+            source_record_id = rows[0][0]
+        else:  # a concurrent run stored the same bytes between our SELECT and INSERT
+            source_record_id = _find_by_sha(db, payload_sha256)
             inserted = False
 
     status = "inserted" if inserted else "already-present"
     print(f"source_record id={source_record_id} {status} sha={payload_sha256[:12]}")
     return source_record_id, inserted
+
+
+def _find_by_sha(db: Database, payload_sha256: str) -> int | None:
+    rows = db.query("SELECT id FROM source_record WHERE payload_sha256 = ?", (payload_sha256,))
+    return rows[0][0] if rows else None

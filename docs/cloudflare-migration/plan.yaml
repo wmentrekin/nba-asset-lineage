@@ -214,7 +214,7 @@ execution_batches:
         forbidden_scope: ["deleting Cloudflare or Supabase resources"]
         dependencies: ["B4", "PR merged"]
         parallelizable: false
-        expected_validation: ["green dispatch + 2 green scheduled runs", "published/meta.json generated_at advances"]
+        expected_validation: ["green dispatch + 2 green scheduled runs", "published/ objects exist; meta.json generated_at advances whenever the feed or curated inputs change (unchanged runs skip publishing by design)"]
 
 ordering_notes:
   - "B0 runs in parallel with B1; only D1Database.batch() details and B4 wait on it."

@@ -12,9 +12,9 @@ AssetKey = tuple[str, str]
 
 @dataclass(frozen=True)
 class Movement:
-    """One derived `lineage.asset_movement` row.
+    """One derived `asset_movement` row.
 
-    `sequence` stands in for the row's bigserial id: it is the tie-breaker that makes the
+    `sequence` stands in for the row's integer primary key: it is the tie-breaker that makes the
     order of two movements on the same asset, date and transaction deterministic.
     """
 

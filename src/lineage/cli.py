@@ -5,8 +5,8 @@ import json
 import pathlib
 import sys
 
-import psycopg
-
+from lineage.blobstore import open_blobstore
+from lineage.config import BackendError, ConfigError
 from lineage.db import check_db, connect
 from lineage.derive import (
     CURATED_SOURCES,
@@ -21,6 +21,7 @@ from lineage.derive import (
 from lineage.export import run_export
 from lineage.fetch import FEED_URL, fetch_payload, store_payload
 from lineage.migrate import apply_migrations
+from lineage.publish import publish
 from lineage.render import DEFAULT_HIGHLIGHT, run_render
 from lineage.validate import run_validate
 
@@ -32,17 +33,18 @@ VERBS = [
     "validate",
     "export",
     "render",
+    "publish",
     "load",
 ]
 
-# RuntimeError: DATABASE_URL missing (lineage.config.get_database_url). OperationalError:
-# psycopg couldn't reach or authenticate to the configured database. Both are ordinary,
-# expected failure modes for every DB-touching verb, so the CLI reports them the same way
-# it reports a DERIVE_ERRORS failure: one line, no traceback.
-DB_ERRORS = (RuntimeError, psycopg.OperationalError)
+# ConfigError: a required environment variable is missing. BackendError: D1, R2 or the local
+# backend failed (network, auth, API or constraint error). Both are ordinary, expected failure
+# modes for every backend-touching verb, so the CLI reports them the same way it reports a
+# DERIVE_ERRORS failure: one line, no traceback.
+DB_ERRORS = (ConfigError, BackendError)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-SQL_DIR = REPO_ROOT / "sql"
+MIGRATIONS_DIR = REPO_ROOT / "migrations"
 DATA_DIR = REPO_ROOT / "data"
 DEFAULT_EXPORT_PATH = REPO_ROOT / "exports" / "graph.json"
 DEFAULT_RENDER_PATH = REPO_ROOT / "exports" / "graph.svg"
@@ -115,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
         if verb == "load":
             sub.add_argument(
                 "--feed-fixture",
-                help="Run fetch+derive+validate+export+render offline from this feed payload",
+                help="Run derive+validate+export+render offline from this feed payload (no fetch, no publish)",
             )
     return parser
 
@@ -134,8 +136,8 @@ def _run_fetch(args: argparse.Namespace) -> int:
         save_path.parent.mkdir(parents=True, exist_ok=True)
         save_path.write_bytes(raw)
 
-    with connect() as conn:
-        store_payload(conn, raw, source_url)
+    with connect() as db:
+        store_payload(db, open_blobstore(), raw, source_url)
     return 0
 
 
@@ -151,33 +153,44 @@ def _run_derive(args: argparse.Namespace) -> int:
             print_counts(graph)
         return 0
 
-    with connect() as conn:
+    store = open_blobstore()
+    with connect() as db:
         source_record_ids = {
             source_key: store_payload(
-                conn,
+                db,
+                store,
                 (DATA_DIR / filename).read_bytes(),
                 f"file://data/{filename}",
                 source,
             )[0]
             for source_key, (source, filename) in CURATED_SOURCES.items()
         }
-        feed_record_id, feed_payload = select_feed_payload(conn)
+        feed_record_id, feed_payload = select_feed_payload(db, store)
         source_record_ids["feed"] = feed_record_id
         graph = build_graph(feed_payload, snapshot, curated, corrections)
         if args.dry_run:
             print(graph_to_json(graph))
             return 0
-        load_graph(conn, graph, source_record_ids)
+        load_graph(db, graph, source_record_ids)
     print_counts(graph)
     return 0
 
 
+def _run_publish() -> int:
+    with connect() as db:
+        publish(db, open_blobstore(), DEFAULT_EXPORT_PATH, DEFAULT_RENDER_PATH, DATA_DIR)
+    return 0
+
+
 def _run_load(args: argparse.Namespace) -> int:
-    """fetch (unless a fixture is given) -> derive -> validate -> export -> render, fail fast."""
+    """fetch (unless a fixture is given) -> derive -> validate -> export -> render -> publish.
+
+    Fail fast. A fixture run is fully offline: it skips fetch and never publishes.
+    """
     if not args.feed_fixture:
         raw = fetch_payload(FEED_URL)
-        with connect() as conn:
-            store_payload(conn, raw, FEED_URL)
+        with connect() as db:
+            store_payload(db, open_blobstore(), raw, FEED_URL)
 
     derive_rc = _run_derive(argparse.Namespace(feed_fixture=args.feed_fixture, dry_run=False))
     if derive_rc != 0:
@@ -189,7 +202,9 @@ def _run_load(args: argparse.Namespace) -> int:
 
     run_export(args.feed_fixture, DATA_DIR, DEFAULT_EXPORT_PATH)
     run_render(DEFAULT_EXPORT_PATH, DEFAULT_RENDER_PATH)
-    return 0
+    if args.feed_fixture:
+        return 0
+    return _run_publish()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,8 +221,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.verb == "migrate":
         try:
-            with connect() as conn:
-                apply_migrations(conn, SQL_DIR)
+            with connect() as db:
+                apply_migrations(db, MIGRATIONS_DIR)
             return 0
         except DB_ERRORS as exc:
             print(f"migrate failed: {exc}", file=sys.stderr)
@@ -250,6 +265,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"render failed: {exc}", file=sys.stderr)
             return 1
         return 0
+
+    if args.verb == "publish":
+        try:
+            return _run_publish()
+        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+            print(f"publish failed: {exc}", file=sys.stderr)
+            return 1
 
     if args.verb == "load":
         try:
