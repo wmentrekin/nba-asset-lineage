@@ -85,8 +85,7 @@ acceptance_criteria:
   - "The full test suite passes offline with no Cloudflare credentials."
   - "docs/cloudflare-setup.md lists the resources, token scopes and GitHub secrets, plus the Supabase decommission steps."
 
-open_questions:
-  - "R2 bucket: reuse the personal site's existing bucket under an nba-lineage/ prefix (site's read-only token works unchanged), or a new dedicated bucket?"
+open_questions: []
 
 ready_for_planning: true
 planning_blockers: []

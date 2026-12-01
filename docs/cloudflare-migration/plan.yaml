@@ -163,8 +163,7 @@ risks:
 model_routing_notes:
   - "Orchestrator on the session model; implementation subagents on sonnet; cutover verification on haiku."
 
-open_questions:
-  - "R2 bucket: reuse the personal site's existing bucket under an nba-lineage/ prefix, or create a dedicated bucket? (Plan works either way via R2_PREFIX.)"
+open_questions: []
 
 review:
   status: draft

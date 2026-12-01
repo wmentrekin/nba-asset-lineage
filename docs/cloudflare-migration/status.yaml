@@ -56,11 +56,11 @@ checkpoint:
   pre_execution_status: pending
   options: [proceed, revise_plan, narrow_scope, stop]
 
-blockers:
-  - "Supabase project nba-asset-lineage is INACTIVE (paused); needed once for B4 backfill."
+blockers: []
 decisions:
   - "Merge PR #8 first; new PR for this work."
   - "D1 for tables + R2 for payloads/outputs."
   - "Export Supabase, verify parity, then owner deletes project + disconnects GitHub app."
   - "Owner creates Cloudflare resources/secrets; daily schedule."
+  - "R2: reuse the personal site's existing bucket under the nba-lineage/ prefix (R2_PREFIX)."
   - "Feed payloads go to R2 (3.2 MB > D1 2 MB value limit); D1 keeps metadata."
