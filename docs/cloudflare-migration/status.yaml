@@ -1,7 +1,7 @@
 artifact: status
 feature: "cloudflare-migration"
 mode: "large-initiative"
-stage: "execution"
+stage: "verification"
 owner_skill: work
 
 objective: "Move the pipeline database from Supabase to Cloudflare (D1 tables + R2 payloads/outputs), run daily, backfill and decommission Supabase."
@@ -28,19 +28,19 @@ branching:
   branch_name: "work/cloudflare-migration"
 
 summary:
-  current_focus: "B1 storage layer + port (data-engineer)"
+  current_focus: "Verification of B1-B3 (reviewer + tester); B0 waits on owner IDs"
   last_completed: "Plan revised after review (loop 1/2); PR #8 merged, main merged in at e628348"
   current_blocker: "none (B0/B4 wait on owner Cloudflare setup)"
 
 artifacts:
   requirements: docs/cloudflare-migration/requirements.yaml
   plan: docs/cloudflare-migration/plan.yaml
-  implementation_report: null
+  implementation_report: docs/cloudflare-migration/implementation-report.yaml
 
 pr:
-  number: null
-  url: null
-  status: "not_opened"
+  number: 10
+  url: "https://github.com/wmentrekin/nba-asset-lineage/pull/10"
+  status: "draft"
 
 agents:
   - {id: orchestrator, role: orchestrator, status: active, stage: planning}
