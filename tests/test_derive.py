@@ -725,3 +725,33 @@ def test_select_feed_payload_ignores_other_sources(db, store):
 def test_select_feed_payload_raises_when_nothing_is_stored(db, store):
     with pytest.raises(DeriveError, match="lineage fetch"):
         select_feed_payload(db, store)
+
+
+
+def test_d1_binding_types_never_put_numbers_in_text_columns(loaded):
+    """D1 binds JSON numbers as REAL, so an int bound to a TEXT column would be stored as '123.0'.
+
+    Every number load_graph binds must target an INTEGER column, and no bools are bound at all.
+    """
+    import re
+
+    text_columns = {
+        "player": {"full_name", "slug"},
+        "pick": {"id", "original_team", "protections"},
+        '"transaction"': {"id", "occurred_on", "kind", "description", "group_key", "counterparties", "note"},
+        "asset_movement": {"transaction_id", "asset_type", "asset_id", "from_holder", "to_holder", "contract_type", "note"},
+    }
+    checked = 0
+    for sql, params in loaded.batches[0]:
+        match = re.match(r'\s*INSERT INTO\s+("?\w+"?)\s*\(([^)]*)\)', sql, re.I)
+        if not (match and params):
+            continue
+        table = match.group(1)
+        cols = [c.strip() for c in match.group(2).split(",")]
+        for i, value in enumerate(params):
+            column = cols[i % len(cols)]
+            checked += 1
+            assert not isinstance(value, bool), (table, column)
+            if column in text_columns[table]:
+                assert value is None or isinstance(value, str), (table, column, value)
+    assert checked

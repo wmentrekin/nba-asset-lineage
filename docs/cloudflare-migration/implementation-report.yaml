@@ -12,8 +12,8 @@ summary:
     and the publish verb are in the working tree (uncommitted). 317 tests pass offline; both baseline fixtures
     reproduce the plan's graph.json/graph.svg sha256s byte-for-byte.
 
-task_batches_attempted: ["B1", "B2", "B3"]
-task_batches_completed: ["B1", "B2", "B3"]
+task_batches_attempted: ["B0", "B1", "B2", "B3"]
+task_batches_completed: ["B0", "B1", "B2", "B3"]
 
 domains_touched: ["data-engineer", "platform-engineer"]
 
@@ -63,6 +63,18 @@ test_summary:
   checks_run: []
   failures: []
   gaps: []
+
+b0_spike:
+  run: "GitHub Actions job 142406888039 on 8b1ec0a (d1-spike.yml), real D1 7285ce1c-..., scratch_spike_* tables only, dropped afterwards"
+  results:
+    - "/raw: result[] has one entry per statement, keys {results:{columns,rows}, success, meta}; rows are arrays. /query returns row objects."
+    - "{batch:[...]} and multi-statement sql: ATOMIC. A CHECK or FK violation in the last statement gives HTTP 400, success=false, errors[{code 7500}], result [], and 0 rows persist."
+    - "Params: JSON numbers bind as REAL (typeof 'real' in an untyped column); INTEGER-affinity columns convert them losslessly. null binds NULL; bool binds the text 'true'. Verified locally that load_graph/store_payload bind ints only to INTEGER columns and never bools."
+    - "ON CONFLICT DO NOTHING RETURNING id: a conflict returns rows [] (columns ['id']); a new row returns [[id]]."
+    - "CHECK json_valid / GLOB and quoted identifiers work."
+    - "Limits: 100 params OK, 101 gives 'too many SQL variables'; ~95 KB statement (SQL or param) OK; a 150-statement batch OK; INSERT ... SELECT FROM json_each(?) with a 219 KB param inserted 3500 rows."
+    - "sqlite_version() is not authorized on D1 (irrelevant)."
+  consequences: "No D1Database changes needed; derive's reload is atomic in production. A typing guard test was added (no int bound to a TEXT column)."
 
 open_issues:
   - "B3: scoped grep still hits tests/test_derive.py:701 (comment 'Supabase') and tests/test_migrate.py:190 ('row level security' in a forbidden-terms list); tests/ is outside B3 scope. Also untracked/ignored src/nba_asset_lineage.egg-info/PKG-INFO is stale."
