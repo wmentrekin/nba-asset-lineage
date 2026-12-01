@@ -1,7 +1,7 @@
 artifact: plan
 feature: "cloudflare-migration"
 mode: "large-initiative"
-status: revised
+status: approved
 owner_skill: work
 based_on: "docs/cloudflare-migration/requirements.yaml"
 
@@ -233,9 +233,7 @@ risks:
 model_routing_notes:
   - "Orchestrator on the session model; implementation on sonnet; cleanup/verification on haiku."
 
-open_questions:
-  - "Cron auto-disable: accept GitHub's 60-day rule (re-enable on the warning email), or schedule from Cloudflare instead — a small Worker cron trigger that calls the workflow_dispatch API, which never auto-disables (+1 small task, needs a fine-grained GitHub token stored as a Worker secret)?"
-  - "Bucket: keep the existing site bucket (current decision) given the token-scope point, or a dedicated bucket?"
+open_questions: []
 
 review:
   status: revised
@@ -245,4 +243,5 @@ review:
 
 checkpoint:
   required_before_execution: true
-  status: pending
+  status: approved
+  decision: "proceed (2026-12-01); GitHub cron accepted with the 60-day rule; keep the site bucket under nba-lineage/"

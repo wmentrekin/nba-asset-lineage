@@ -1,7 +1,7 @@
 artifact: status
 feature: "cloudflare-migration"
 mode: "large-initiative"
-stage: "planning"
+stage: "execution"
 owner_skill: work
 
 objective: "Move the pipeline database from Supabase to Cloudflare (D1 tables + R2 payloads/outputs), run daily, backfill and decommission Supabase."
@@ -28,9 +28,9 @@ branching:
   branch_name: "work/cloudflare-migration"
 
 summary:
-  current_focus: "Pre-execution checkpoint"
+  current_focus: "B1 storage layer + port (data-engineer)"
   last_completed: "Plan revised after review (loop 1/2); PR #8 merged, main merged in at e628348"
-  current_blocker: "Owner decision: proceed / revise"
+  current_blocker: "none (B0/B4 wait on owner Cloudflare setup)"
 
 artifacts:
   requirements: docs/cloudflare-migration/requirements.yaml
@@ -54,11 +54,12 @@ loops:
 
 checkpoint:
   pre_execution_required: true
-  pre_execution_status: pending
+  pre_execution_status: approved
   options: [proceed, revise_plan, narrow_scope, stop]
 
 blockers: []
 decisions:
+  - "Checkpoint: proceed. Scheduler: GitHub cron, accept the 60-day auto-disable. Bucket: keep the site bucket (token-scope risk acknowledged)."
   - "Merge PR #8 first; new PR for this work."
   - "D1 for tables + R2 for payloads/outputs."
   - "Export Supabase, verify parity, then owner deletes project + disconnects GitHub app."
