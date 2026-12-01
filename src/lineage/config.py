@@ -11,7 +11,7 @@ load_dotenv()
 BACKEND_CLOUDFLARE = "cloudflare"
 BACKEND_LOCAL = "local"
 DEFAULT_LOCAL_DIR = ".local"
-DEFAULT_R2_PREFIX = "nba-lineage/"
+DEFAULT_R2_PREFIX = ""  # dedicated bucket: objects live at the bucket root
 
 
 class ConfigError(Exception):
@@ -72,7 +72,7 @@ def get_r2_config() -> R2Config:
         "CLOUDFLARE_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"
     )
     prefix = os.environ.get("R2_PREFIX", "").strip() or DEFAULT_R2_PREFIX
-    if not prefix.endswith("/"):
+    if prefix and not prefix.endswith("/"):
         prefix += "/"
     return R2Config(account_id, bucket, access_key_id, secret_access_key, prefix)
 

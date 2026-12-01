@@ -34,8 +34,8 @@ flag only; data, derive, validate and the database are unchanged.
   writer of the derived tables, and each run reloads them with a child-first
   `DELETE` followed by re-inserts. That daily delete-and-reload is the one
   sanctioned destructive database operation.
-- **R2** holds blobs under the prefix `R2_PREFIX` (default `nba-lineage/`) in the
-  personal site's bucket:
+- **R2** holds blobs in the dedicated `nba-asset-lineage` bucket, at the bucket root
+  (an optional `R2_PREFIX` override exists but is empty by default):
   - `raw/<source>/<payload_sha256>.json` — raw payload bytes, immutable.
   - `published/graph.json`, `published/graph.svg`, `published/meta.json` — the
     outputs of `publish`, with the input and output sha256s and `generated_at`.

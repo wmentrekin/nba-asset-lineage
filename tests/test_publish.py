@@ -146,7 +146,7 @@ def test_publish_against_r2_sends_the_expected_requests(db, outputs, feed_in_db)
         aws_secret_access_key="secret",
         region_name="auto",
     )
-    r2 = R2Store("acct", "bkt", "id", "secret", "nba-lineage/", client=client)
+    r2 = R2Store("acct", "bkt", "id", "secret", "", client=client)
     stubber = Stubber(client)
     stubber.add_client_error("get_object", service_error_code="NoSuchKey", http_status_code=404)
     for key, content_type, body in (
@@ -159,7 +159,7 @@ def test_publish_against_r2_sends_the_expected_requests(db, outputs, feed_in_db)
             {},
             {
                 "Bucket": "bkt",
-                "Key": f"nba-lineage/published/{key}",
+                "Key": f"published/{key}",
                 "Body": body,
                 "ContentType": content_type,
                 "CacheControl": CACHE_CONTROL,

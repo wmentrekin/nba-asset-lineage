@@ -4,8 +4,8 @@ Runbook for the D1 database and R2 storage behind the Lineage Load workflow.
 
 ## 1. Create the D1 database
 
-1. Cloudflare dashboard > Storage & Databases > D1 > Create database (for example `nba-lineage`), or
-   `npx wrangler d1 create nba-lineage`.
+1. Cloudflare dashboard > Storage & Databases > D1 > Create database (for example `nba-asset-lineage`), or
+   `npx wrangler d1 create nba-asset-lineage`.
 2. Note the database id (a UUID). It becomes `D1_DATABASE_ID`.
 3. Do not create tables by hand; `lineage migrate` applies `migrations/` and records them in
    `schema_migrations`.
@@ -15,12 +15,15 @@ Runbook for the D1 database and R2 storage behind the Lineage Load workflow.
 - **D1 token** (`CLOUDFLARE_API_TOKEN`): My Profile > API Tokens > Create Token > custom, permission
   `Account > D1 > Edit`, limited to this account.
 - **R2 token** (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`): R2 > Manage API Tokens > Create, permission
-  `Object Read & Write`, scoped to the personal site's bucket. R2 tokens scope to a bucket, not a
-  prefix, so this token can also write the site's cfb data. The owner accepted this.
+  `Object Read & Write`, scoped to the `nba-asset-lineage` bucket only.
 - The account id (`CLOUDFLARE_ACCOUNT_ID`) is on the dashboard's account home or in the R2 overview.
 
-All objects this project writes live under `R2_PREFIX` (`nba-lineage/`): `raw/<source>/<sha256>.json`
-and `published/{graph.json,graph.svg,meta.json}`.
+R2 is the dedicated `nba-asset-lineage` bucket. Objects live at the bucket root:
+`raw/<source>/<sha256>.json` and `published/{graph.json,graph.svg,meta.json}`. (`R2_PREFIX` is an
+optional override, empty by default.)
+
+Follow-up (separate repo): when the personal site starts consuming `published/`, it will need its
+own read-only R2 token scoped to this bucket.
 
 ## 3. GitHub secrets
 
@@ -31,11 +34,11 @@ Repo > Settings > Secrets and variables > Actions:
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account id |
 | `D1_DATABASE_ID` | D1 database id |
 | `CLOUDFLARE_API_TOKEN` | D1 Edit token |
-| `R2_BUCKET` | bucket name |
+| `R2_BUCKET` | `nba-asset-lineage` |
 | `R2_ACCESS_KEY_ID` | R2 token access key id |
 | `R2_SECRET_ACCESS_KEY` | R2 token secret access key |
 
-`LINEAGE_BACKEND=cloudflare` and `R2_PREFIX=nba-lineage/` are plain env values in the workflow.
+`LINEAGE_BACKEND=cloudflare` is a plain env value in the workflow.
 
 ## 4. Run locally
 
@@ -53,9 +56,9 @@ For an offline run with no credentials set `LINEAGE_BACKEND=local` (data lives u
 D1 keeps point-in-time history (30 days on the paid plan, 7 on free).
 
 ```bash
-npx wrangler d1 time-travel info nba-lineage
-npx wrangler d1 time-travel restore nba-lineage --timestamp=<unix-timestamp-or-RFC3339>
-npx wrangler d1 time-travel restore nba-lineage --bookmark=<bookmark>
+npx wrangler d1 time-travel info nba-asset-lineage
+npx wrangler d1 time-travel restore nba-asset-lineage --timestamp=<unix-timestamp-or-RFC3339>
+npx wrangler d1 time-travel restore nba-asset-lineage --bookmark=<bookmark>
 ```
 
 Restore overwrites the live database in place; the derived tables are rebuilt by the next `derive`

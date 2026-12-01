@@ -75,7 +75,7 @@ fix_loop_1:
   changes:
     - "migrate.py: each migration sent as one batch() of single statements (split_script) plus an INSERT OR IGNORE schema_migrations row; SqliteDatabase.batch no longer splits (each item is one statement, as on D1; only migrate.py sent multi-statement items)."
     - "db.py: D1Database retries httpx.TransportError with the 429/5xx backoff and max attempts, then raises BackendError; a result entry fails only on success is False; non-dict entries raise BackendError; check_db marker delete is best-effort in its own try; utc_timestamp rejects naive datetimes (ValueError)."
-    - "config.py: R2_PREFIX defaults to nba-lineage/ when unset/empty (trailing slash still normalised); .env.example comment updated."
+    - "config.py: R2_PREFIX defaults to "" (dedicated bucket root); non-empty values get a trailing slash."
     - "fetch.py: a dedupe hit bumps that row's fetched_at to utc_timestamp() (no blob write), so A->B->A selects A."
     - "cli.py: json.JSONDecodeError is caught by fetch/derive/validate/export/publish/load with a one-line error."
     - "Workflows: lineage-load Upload artifacts step has if: always(); tests.yml push trigger limited to branches [main]."

@@ -33,10 +33,10 @@ approach:
         batch request. This is atomic if B0 confirms it; if not, it is still idempotent, and the next run self-heals
         (nothing reads the derived tables). No staging-swap design.
     r2:
-      bucket: "The personal site's existing bucket (owner decision), under R2_PREFIX=nba-lineage/."
+      bucket: "Dedicated bucket nba-asset-lineage (owner decision, replaces reuse of the site bucket); objects at the bucket root, R2_PREFIX optional and empty by default."
       layout:
-        - "nba-lineage/raw/<source>/<payload_sha256>.json — payload bytes, immutable, content-addressed"
-        - "nba-lineage/published/graph.json, graph.svg, meta.json (feed sha, curated shas, generated_at) with Content-Type + Cache-Control"
+        - "raw/<source>/<payload_sha256>.json — payload bytes, immutable, content-addressed"
+        - "published/graph.json, graph.svg, meta.json (feed sha, curated shas, generated_at) with Content-Type + Cache-Control"
       access: "src/lineage/blobstore.py: BlobStore protocol; R2Store (boto3 S3 client, request/response checksum = when_required); LocalStore (directory) for tests and offline runs."
     store_payload: >
       SELECT by payload_sha256 first; if present, return the id with no R2 call. Otherwise PUT the blob (idempotent),
@@ -62,7 +62,7 @@ approach:
 
 contracts:
   cli_verbs: "migrate, fetch, derive, validate, export, render, check-db, load keep names and flags; new verb publish (added to VERBS and error handling); load runs publish at the end except with --feed-fixture."
-  check_db: "D1: SELECT 1. R2: put/get/delete a marker key under R2_PREFIX (object-scoped tokens can't list or head the bucket)."
+  check_db: "D1: SELECT 1. R2: put/get/delete a marker key at the bucket root (or R2_PREFIX if set) (object-scoped tokens can't list or head the bucket)."
   errors: "DB_ERRORS becomes (ConfigError, BackendError); BackendError wraps httpx.HTTPError, D1 API errors, botocore ClientError/BotoCoreError; messages name any missing env var."
   outputs: "graph.json/graph.svg byte-identical to the baseline for the same inputs."
 
@@ -138,7 +138,7 @@ execution_batches:
     tasks:
       - id: "T2.1"
         title: "lineage publish"
-        objective: "Upload graph.json, graph.svg, meta.json under R2_PREFIX/published/ with Content-Type + Cache-Control; skip when meta shas are unchanged; load calls it last (not with --feed-fixture)."
+        objective: "Upload graph.json, graph.svg, meta.json under published/ with Content-Type + Cache-Control; skip when meta shas are unchanged; load calls it last (not with --feed-fixture)."
         assigned_domain: "data-engineer"
         model_routing: {task_profile: "implementation", uncertainty: "low", consequence: "medium", scope_size: "small", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "medium", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "n/a"}
         owned_scope: ["src/lineage/publish.py", "src/lineage/cli.py", "tests/test_publish.py"]
@@ -225,7 +225,7 @@ ordering_notes:
 risks:
   - "REST batch not atomic -> a failed derive could leave partial derived tables until the next run. Nothing reads them; documented."
   - "Public repo: GitHub disables scheduled workflows after 60 days without repo activity — a softer form of the keep-alive problem (one-click re-enable, emailed warning). See the open question."
-  - "Reusing the site's bucket: R2 S3 tokens scope to a bucket, not a prefix, so the pipeline's write token can also overwrite the site's cfb data. If that bucket is ever made public, raw/ becomes public too."
+  - "Dedicated bucket: the write token is scoped to it alone. The personal site will need a separate read-only token for published/ (follow-up, separate repo)."
   - "boto3 checksum headers vs R2: when_required config + the first live run."
   - "Feed growth (~3.2 MB per changed day) in R2: ~1 GB/year worst case, within 10 GB free."
   - "Live NBA fetch from Actions: already proven green on PR #8 runs."
@@ -244,4 +244,4 @@ review:
 checkpoint:
   required_before_execution: true
   status: approved
-  decision: "proceed (2026-12-01); GitHub cron accepted with the 60-day rule; keep the site bucket under nba-lineage/"
+  decision: "proceed (2026-12-01); GitHub cron accepted with the 60-day rule; dedicated R2 bucket nba-asset-lineage, no prefix (revised 2026-12-01)"

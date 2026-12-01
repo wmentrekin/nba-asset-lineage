@@ -30,7 +30,8 @@ this smaller scope is proven correct.
 - Storage is Cloudflare D1 (SQL, via the REST API) and R2 (blobs, via S3), behind thin
   `Database` and `BlobStore` protocols. `LINEAGE_BACKEND=local` uses sqlite plus a directory
   under `LINEAGE_LOCAL_DIR` for offline development and tests.
-- R2 layout under `R2_PREFIX` (`nba-lineage/`): `raw/<source>/<sha256>.json` (raw feed payloads,
+- R2 is the dedicated `nba-asset-lineage` bucket; layout at the bucket root (optional `R2_PREFIX`
+  override, empty by default): `raw/<source>/<sha256>.json` (raw feed payloads,
   stored verbatim and indexed in `source_record`) and `published/` (`graph.json`, `graph.svg`,
   `meta.json`).
 - `derive` is a pure function of raw payloads + `data/*.json` + code. It rebuilds all derived

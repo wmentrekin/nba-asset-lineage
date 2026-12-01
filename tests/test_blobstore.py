@@ -74,6 +74,13 @@ class TestR2Store:
             )
         stubber.assert_no_pending_responses()
 
+    def test_empty_prefix_writes_at_the_bucket_root(self):
+        store, stubber = _r2(prefix="")
+        stubber.add_response("put_object", {}, {"Bucket": "bkt", "Key": "raw/a.json", "Body": b"x"})
+        with stubber:
+            store.put("raw/a.json", b"x")
+        stubber.assert_no_pending_responses()
+
     def test_put_without_headers_sends_only_bucket_key_body(self):
         store, stubber = _r2()
         stubber.add_response(
@@ -141,14 +148,14 @@ class TestOpenBlobstore:
             assert name in str(excinfo.value)
 
     @pytest.mark.parametrize("value", [None, "", "  "])
-    def test_prefix_defaults_when_unset_or_empty(self, monkeypatch, value):
+    def test_prefix_is_empty_when_unset_or_blank(self, monkeypatch, value):
         monkeypatch.setenv("LINEAGE_BACKEND", "cloudflare")
         for name in ("CLOUDFLARE_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
             monkeypatch.setenv(name, "x")
         if value is not None:
             monkeypatch.setenv("R2_PREFIX", value)
 
-        assert open_blobstore()._prefix == "nba-lineage/"
+        assert open_blobstore()._prefix == ""
 
     def test_cloudflare_backend_normalises_the_prefix(self, monkeypatch):
         monkeypatch.setenv("LINEAGE_BACKEND", "cloudflare")

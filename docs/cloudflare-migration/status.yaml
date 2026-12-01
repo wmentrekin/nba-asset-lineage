@@ -59,10 +59,10 @@ checkpoint:
 
 blockers: []
 decisions:
-  - "Checkpoint: proceed. Scheduler: GitHub cron, accept the 60-day auto-disable. Bucket: keep the site bucket (token-scope risk acknowledged)."
+  - "Checkpoint: proceed. Scheduler: GitHub cron, accept the 60-day auto-disable. Bucket: superseded, see the dedicated-bucket decision below."
   - "Merge PR #8 first; new PR for this work."
   - "D1 for tables + R2 for payloads/outputs."
   - "Export Supabase, verify parity, then owner deletes project + disconnects GitHub app."
   - "Owner creates Cloudflare resources/secrets; daily schedule."
-  - "R2: reuse the personal site's existing bucket under the nba-lineage/ prefix (R2_PREFIX)."
+  - "R2: dedicated bucket nba-asset-lineage, objects at the root (no prefix); token scoped to it. Personal site needs its own read-only token later (separate repo)."
   - "Feed payloads go to R2 (3.2 MB > D1 2 MB value limit); D1 keeps metadata."
