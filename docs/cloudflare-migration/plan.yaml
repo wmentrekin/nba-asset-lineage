@@ -1,0 +1,176 @@
+artifact: plan
+feature: "cloudflare-migration"
+mode: "large-initiative"
+status: draft
+owner_skill: work
+based_on: "docs/cloudflare-migration/requirements.yaml"
+
+objective: >
+  Move the lineage pipeline from Supabase Postgres to Cloudflare: tables in D1 (via the REST API),
+  raw payloads and published outputs in R2. Run the pipeline daily, backfill history, prove parity
+  with Supabase, then hand the owner a decommission checklist.
+
+approach:
+  architecture:
+    d1:
+      tables: "source_record (metadata only: id, source, source_url, fetched_at, payload_sha256 unique, r2_key, byte_size), player, pick, \"transaction\" (quoted keyword; counterparties as JSON text, occurred_on as ISO text), asset_movement; plus a schema_migrations bookkeeping table."
+      schema: "One consolidated SQLite migration (migrations/0001_lineage.sql) holding the final CHECK lists (11 transaction kinds, 4 contract types) and the note column. sql/0001-0005 are deleted."
+      access: "src/lineage/db.py defines a small Database protocol: query(sql, params) -> rows and batch(statements) (atomic). Two backends: D1Database (httpx, /raw endpoint, bearer token) and SqliteDatabase (stdlib sqlite3, foreign_keys=ON, for tests and offline local runs)."
+      atomic_reload: "derive sends DELETE child-first + all INSERTs as one D1 batch request, using multi-row INSERTs under 100 params and 100 KB per statement. If B0 shows REST batches are not atomic, load into *_staging tables, then swap in one short batch."
+    r2:
+      layout:
+        - "raw/<source>/<sha256>.json — exact payload bytes, immutable (feed snapshots + curated files)"
+        - "published/graph.json, published/lineage.svg — latest outputs for the personal site"
+      access: "src/lineage/blobstore.py: BlobStore protocol with R2Store (boto3 S3 client, checksum settings = when_required) and LocalStore (directory) for tests/offline."
+    config: "Backend chosen by env: LINEAGE_BACKEND=cloudflare (CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID, CLOUDFLARE_API_TOKEN, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PREFIX) or LINEAGE_BACKEND=local (LINEAGE_LOCAL_DIR, default .local/). --feed-fixture stays fully offline."
+    ci: "lineage-load.yml: cron daily (~10:17 UTC, off the hour) + workflow_dispatch; steps uv sync -> migrate -> fetch -> derive -> validate -> export -> render -> publish; keep the 30-day artifact; secrets swapped to the Cloudflare set."
+  sequencing: "B0 spike proves the D1 facts; B1 then B2 change code (B2 builds on B1's db layer); B3 handles CI/docs; B4 backfill + parity runs against live services; B5 cutover is owner-driven."
+
+contracts:
+  cli_verbs_unchanged: "migrate, fetch, derive, validate, export, render, check-db, load keep their names and flags. New verb: publish. check-db checks D1 and R2 reachability."
+  outputs_unchanged: "graph.json and the SVG are byte-identical for the same feed and curated inputs."
+  error_handling: "DB_ERRORS becomes (ConfigError, BackendError); messages name the missing env var."
+
+branching:
+  branch_name: "work/cloudflare-migration"
+  base: "main (after PR #8 merges; currently stacked on work/mvp @ 67f80a0)"
+  worktrees: []
+
+execution_batches:
+  - id: "B0"
+    goal: "Spike: confirm the D1 REST behaviour this design depends on, using a throwaway D1 database."
+    tasks:
+      - id: "T0.1"
+        title: "D1 REST atomicity / params / STRICT spike"
+        objective: >
+          With the owner's API token (requested via the environment credential form for api.cloudflare.com),
+          against a throwaway DB, verify: (a) whether a {batch:[...]} request and a multi-statement sql string
+          roll back entirely when the last statement violates a CHECK; (b) whether numbers and null are accepted
+          as params; (c) sqlite_version() and CREATE TABLE ... STRICT support; (d) the largest multi-row INSERT
+          accepted. Record results in implementation-report.yaml. No repo code changes.
+        assigned_domain: "platform-engineer"
+        model_routing: {task_profile: "investigation", uncertainty: "high", consequence: "medium", scope_size: "small", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "medium", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "results are contradictory"}
+        owned_scope: ["scratchpad only"]
+        forbidden_scope: ["src/", "the owner's production D1 database"]
+        dependencies: ["owner creates a throwaway D1 db + token"]
+        parallelizable: true
+        expected_validation: ["spike transcript with request/response evidence"]
+
+  - id: "B1"
+    goal: "D1 data layer: schema, db backends, migrate, fetch/derive/validate/export ported; psycopg removed."
+    tasks:
+      - id: "T1.1"
+        title: "Consolidated SQLite schema + tracked migrate"
+        objective: "migrations/0001_lineage.sql (final schema, no lineage. prefix); delete sql/; migrate applies unapplied files only and records them in schema_migrations; idempotent."
+        assigned_domain: "data-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "low", consequence: "high", scope_size: "bounded", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "high", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "schema can't express an existing constraint"}
+        owned_scope: ["migrations/", "sql/", "src/lineage/migrate.py", "tests/test_migrate.py"]
+        forbidden_scope: ["src/lineage/render.py", "data/"]
+        dependencies: ["B0"]
+        parallelizable: false
+        expected_validation: ["migrate twice on sqlite3 = same schema", "every CHECK value from sql/0001-0005 present"]
+      - id: "T1.2"
+        title: "Database protocol, D1 + SQLite backends, config"
+        objective: "db.py/config.py rewritten; D1Database over httpx /raw with retry on 429/5xx; batch() is atomic (or uses the staging swap per B0); SqliteDatabase with foreign_keys=ON; check-db; drop psycopg from pyproject/uv.lock."
+        assigned_domain: "data-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "medium", consequence: "high", scope_size: "bounded", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "high", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "B0 shows no atomic path"}
+        owned_scope: ["src/lineage/db.py", "src/lineage/config.py", "src/lineage/cli.py", "pyproject.toml", "uv.lock", "tests/test_db.py", "tests/test_cli.py"]
+        forbidden_scope: ["src/lineage/render.py", "data/"]
+        dependencies: ["T1.1"]
+        parallelizable: false
+        expected_validation: ["D1 client tested with httpx.MockTransport (request shape, auth header, error mapping)", "sqlite backend tests"]
+      - id: "T1.3"
+        title: "Port fetch/derive/validate/export SQL"
+        objective: "store_payload, load_graph (child-first delete + chunked multi-row inserts in one batch), select_feed_payload on the new protocol; counterparties JSON, dates ISO; replace fake-cursor tests with real in-memory sqlite3 tests."
+        assigned_domain: "data-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "low", consequence: "high", scope_size: "bounded", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "medium", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "graph output changes"}
+        owned_scope: ["src/lineage/fetch.py", "src/lineage/derive.py (load/select functions only)", "src/lineage/validate.py", "src/lineage/export.py", "tests/test_fetch.py", "tests/test_derive.py"]
+        forbidden_scope: ["build_graph and the event rules", "src/lineage/render.py"]
+        dependencies: ["T1.2"]
+        parallelizable: false
+        expected_validation: ["full pytest green", "load --feed-fixture output byte-identical to before", "derive against LINEAGE_BACKEND=local round-trips"]
+
+  - id: "B2"
+    goal: "R2: raw payload storage and publishing."
+    tasks:
+      - id: "T2.1"
+        title: "BlobStore (R2 + local), payloads to R2, publish verb"
+        objective: "blobstore.py; store_payload writes bytes to raw/<source>/<sha>.json then the metadata row (the blob first, so a row never points at a missing blob); select_feed_payload reads the blob; new `lineage publish` uploads graph.json + SVG with content types; load runs publish at the end."
+        assigned_domain: "data-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "low", consequence: "medium", scope_size: "bounded", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "medium", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "boto3/R2 incompatibility not covered by docs"}
+        owned_scope: ["src/lineage/blobstore.py", "src/lineage/fetch.py", "src/lineage/derive.py (select_feed_payload)", "src/lineage/cli.py", "pyproject.toml", "uv.lock", "tests/test_blobstore.py", "tests/test_fetch.py"]
+        forbidden_scope: ["src/lineage/render.py", "data/"]
+        dependencies: ["B1"]
+        parallelizable: false
+        expected_validation: ["R2Store tested with botocore Stubber", "LocalStore end-to-end load"]
+
+  - id: "B3"
+    goal: "CI, tooling and docs."
+    tasks:
+      - id: "T3.1"
+        title: "Workflow, mise, env example, README/AGENTS, setup runbook"
+        objective: "lineage-load.yml (cron + dispatch, migrate and publish steps, Cloudflare secrets, concurrency kept); mise tasks; .env.example; README/AGENTS rewritten for D1/R2; docs/cloudflare-setup.md: create D1 db + R2 bucket, token scopes (D1 Edit; R2 Object Read & Write scoped to bucket), the GitHub secrets list, Time Travel restore, and the Supabase decommission checklist."
+        assigned_domain: "platform-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "low", consequence: "medium", scope_size: "bounded", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "medium", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "n/a"}
+        owned_scope: [".github/workflows/", "mise.toml", ".env.example", "README.md", "AGENTS.md", "docs/cloudflare-setup.md"]
+        forbidden_scope: ["src/"]
+        dependencies: ["B2"]
+        parallelizable: false
+        expected_validation: ["workflow YAML lint (actionlint if available)", "grep shows no Supabase/DATABASE_URL/psycopg left"]
+
+  - id: "B4"
+    goal: "Backfill from Supabase and prove parity."
+    tasks:
+      - id: "T4.1"
+        title: "One-off backfill + parity script"
+        objective: "scripts/backfill_from_supabase.py: read every lineage.source_record (id, source, source_url, fetched_at, payload, sha) from Supabase via a SUPABASE_DATABASE_URL given only for this run; write the payload bytes to R2 and the row to D1 with the same id and fetched_at; then run derive on Cloudflare and diff the four derived tables against Supabase. Run it in a one-shot workflow_dispatch workflow (deleted afterwards). psycopg is a script-only extra, not a runtime dependency."
+        assigned_domain: "data-engineer"
+        model_routing: {task_profile: "implementation", uncertainty: "medium", consequence: "high", scope_size: "small", determinism: "deterministic", requested_tier: "balanced", requested_reasoning: "high", provider_model: "sonnet", routing_enforced: true, escalation_tier: "frontier", escalation_condition: "parity diff non-empty"}
+        owned_scope: ["scripts/backfill_from_supabase.py", ".github/workflows/backfill.yml", "pyproject.toml (optional extra)"]
+        forbidden_scope: ["deleting or writing anything in Supabase"]
+        dependencies: ["B3", "owner unpauses Supabase + adds secrets"]
+        parallelizable: false
+        expected_validation: ["dry-run against LocalStore + sqlite", "parity report: 0 diffs"]
+
+  - id: "B5"
+    goal: "Cutover and decommission (owner-driven, verified by us)."
+    tasks:
+      - id: "T5.1"
+        title: "Cutover checks"
+        objective: "After merge: dispatch Lineage Load, confirm green and outputs in R2; watch the first scheduled run. Then the owner deletes the Supabase project, removes DATABASE_URL/SUPABASE_DATABASE_URL secrets, disconnects the Supabase GitHub app; we remove the backfill workflow/script in a final commit."
+        assigned_domain: "platform-engineer"
+        model_routing: {task_profile: "verification", uncertainty: "low", consequence: "high", scope_size: "small", determinism: "deterministic", requested_tier: "fast", requested_reasoning: "low", provider_model: "haiku", routing_enforced: true, escalation_tier: "balanced", escalation_condition: "a run fails"}
+        owned_scope: ["verification only"]
+        forbidden_scope: ["deleting Cloudflare or Supabase resources"]
+        dependencies: ["B4", "PR merged"]
+        parallelizable: false
+        expected_validation: ["two consecutive green runs", "R2 published/ timestamps advance"]
+
+ordering_notes:
+  - "PR #8 must merge before this PR opens against main."
+  - "Owner setup (D1 db, R2 bucket, tokens, secrets) is needed before B0 (throwaway db + token) and before the PR's CI run uses Cloudflare."
+  - "Supabase must be unpaused once for B4; the backfill must finish before the owner deletes the project."
+  - "Supabase stays untouched until B4 parity passes and two Cloudflare runs are green."
+
+risks:
+  - "REST batch not atomic -> a derive failure could leave half-loaded tables. Mitigation: B0 spike; staging-table swap fallback; derived tables are rebuildable anyway."
+  - "Free D1 has no documented inactivity removal, but none is promised either. Mitigation: daily runs keep it active; R2 holds the raw history, so D1 can be rebuilt from R2."
+  - "boto3 checksum headers vs R2. Mitigation: when_required config, Stubber tests, first CI run."
+  - "Feed payload growth (~3.2 MB per changed day) in R2: ~1 GB/year worst case, within the 10 GB free tier. Option to prune later."
+  - "The Supabase project re-pauses before the backfill. Mitigation: run B4 right after the owner unpauses."
+  - "The 'Supabase Preview' check may be a required check in branch protection. Mitigation: owner removes it in the decommission checklist."
+
+model_routing_notes:
+  - "Orchestrator on the session model; implementation subagents on sonnet; cutover verification on haiku."
+
+open_questions:
+  - "R2 bucket: reuse the personal site's existing bucket under an nba-lineage/ prefix, or create a dedicated bucket? (Plan works either way via R2_PREFIX.)"
+
+review:
+  status: draft
+  loop_count: 0
+  notes: []
+
+checkpoint:
+  required_before_execution: true
+  status: pending
