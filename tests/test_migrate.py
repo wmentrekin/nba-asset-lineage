@@ -191,7 +191,7 @@ def test_migration_sql_has_no_postgres_leftovers():
         assert forbidden not in text
 
 
-def test_only_new_files_are_applied_and_each_is_sent_whole(tmp_path):
+def test_only_new_files_are_applied(tmp_path):
     (tmp_path / "0001_a.sql").write_text("CREATE TABLE a (id INTEGER); -- one;\nINSERT INTO a VALUES (1);\n")
     db = SqliteDatabase(":memory:")
     apply_migrations(db, tmp_path)
@@ -214,3 +214,39 @@ def test_a_failing_migration_leaves_nothing_behind_and_is_not_recorded(tmp_path)
 
     assert db.query("SELECT name FROM sqlite_master WHERE name = 'ok'") == []
     assert db.query("SELECT count(*) FROM schema_migrations") == [(0,)]
+
+
+class _RecordingDb:
+    def __init__(self, inner):
+        self._inner = inner
+        self.batches = []
+
+    def query(self, sql, params=()):
+        return self._inner.query(sql, params)
+
+    def batch(self, statements):
+        self.batches.append(list(statements))
+        return self._inner.batch(statements)
+
+
+def test_each_migration_statement_is_its_own_batch_item_with_an_idempotent_tracking_insert(tmp_path):
+    (tmp_path / "0001_a.sql").write_text(
+        "CREATE TABLE a (id INTEGER, s TEXT DEFAULT 'x;y'); -- c;\nINSERT INTO a (id) VALUES (1);\n"
+    )
+    db = _RecordingDb(SqliteDatabase(":memory:"))
+
+    apply_migrations(db, tmp_path)
+
+    assert len(db.batches) == 1
+    items = db.batches[0]
+    assert len(items) == 3
+    assert items[0][0].startswith("CREATE TABLE a")
+    assert items[1][0].strip().startswith("INSERT INTO a")
+    assert items[2][0].startswith("INSERT OR IGNORE INTO schema_migrations")
+    assert db.query("SELECT id FROM a") == [(1,)]
+
+
+def test_split_script_drops_a_trailing_comment_only_chunk():
+    from lineage.db import split_script
+
+    assert split_script("CREATE TABLE t (x INTEGER);\n-- trailing note\n") == ["CREATE TABLE t (x INTEGER);\n"]

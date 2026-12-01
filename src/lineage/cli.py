@@ -42,6 +42,8 @@ VERBS = [
 # modes for every backend-touching verb, so the CLI reports them the same way it reports a
 # DERIVE_ERRORS failure: one line, no traceback.
 DB_ERRORS = (ConfigError, BackendError)
+# json.JSONDecodeError (a ValueError) comes from malformed feed/payload files.
+JSON_ERRORS = (json.JSONDecodeError,)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 MIGRATIONS_DIR = REPO_ROOT / "migrations"
@@ -231,21 +233,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.verb == "fetch":
         try:
             return _run_fetch(args)
-        except DB_ERRORS as exc:
+        except (*JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"fetch failed: {exc}", file=sys.stderr)
             return 1
 
     if args.verb == "derive":
         try:
             return _run_derive(args)
-        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+        except (*DERIVE_ERRORS, *JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"derive failed: {exc}", file=sys.stderr)
             return 1
 
     if args.verb == "validate":
         try:
             return run_validate(args.feed_fixture, DATA_DIR, args.strict)
-        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+        except (*DERIVE_ERRORS, *JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"validate failed: {exc}", file=sys.stderr)
             return 1
 
@@ -253,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             run_export(args.feed_fixture, DATA_DIR, pathlib.Path(args.out))
             return 0
-        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+        except (*DERIVE_ERRORS, *JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"export failed: {exc}", file=sys.stderr)
             return 1
 
@@ -269,14 +271,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.verb == "publish":
         try:
             return _run_publish()
-        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+        except (*DERIVE_ERRORS, *JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"publish failed: {exc}", file=sys.stderr)
             return 1
 
     if args.verb == "load":
         try:
             return _run_load(args)
-        except (*DERIVE_ERRORS, *DB_ERRORS) as exc:
+        except (*DERIVE_ERRORS, *JSON_ERRORS, *DB_ERRORS) as exc:
             print(f"load failed: {exc}", file=sys.stderr)
             return 1
 

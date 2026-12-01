@@ -36,6 +36,8 @@ MAX_RETRY_AFTER_SECONDS = 60.0
 def utc_timestamp(now: dt.datetime | None = None) -> str:
     """Fixed-width UTC text, 'YYYY-MM-DDTHH:MM:SS.ffffffZ', so text ordering is time ordering."""
     moment = now if now is not None else dt.datetime.now(dt.timezone.utc)
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("utc_timestamp requires a timezone-aware datetime")
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
@@ -62,7 +64,8 @@ def split_script(sql: str) -> list[str]:
         if sqlite3.complete_statement(buffer):
             statements.append(buffer)
             buffer = ""
-    if buffer.strip():
+    # A trailing chunk of only comments/whitespace is not a statement; D1 would reject it.
+    if any(ln.strip() and not ln.strip().startswith("--") for ln in buffer.splitlines()):
         statements.append(buffer)
     return statements
 
@@ -84,17 +87,17 @@ class SqliteDatabase:
             raise BackendError(f"sqlite error: {exc}") from exc
 
     def batch(self, statements: Sequence[Statement]) -> list[list[tuple]]:
-        """Run every statement in one transaction; roll back everything if any fails."""
+        """Run every statement in one transaction; roll back everything if any fails.
+
+        Each item is exactly one SQL statement and yields one result, as on D1.
+        """
         results: list[list[tuple]] = []
         try:
             self._conn.execute("BEGIN")
             try:
                 for sql, params in statements:
-                    rows: list[tuple] = []
-                    for statement in split_script(sql):
-                        cursor = self._conn.execute(statement, tuple(params))
-                        rows = [tuple(row) for row in cursor.fetchall()]
-                    results.append(rows)
+                    cursor = self._conn.execute(sql, tuple(params))
+                    results.append([tuple(row) for row in cursor.fetchall()])
                 self._conn.execute("COMMIT")
             except BaseException:
                 self._conn.execute("ROLLBACK")
@@ -135,7 +138,6 @@ class D1Database:
     def query(self, sql: str, params: Params = ()) -> list[tuple]:
         return self._request({"sql": sql, "params": list(params)}, expected=1)[0]
 
-    # Kept separate from query() so it can be adjusted to what the B0 spike finds.
     def batch(self, statements: Sequence[Statement]) -> list[list[tuple]]:
         body = {"batch": [{"sql": sql, "params": list(params)} for sql, params in statements]}
         return self._request(body, expected=len(statements))
@@ -161,7 +163,9 @@ class D1Database:
             )
         out: list[list[tuple]] = []
         for index, entry in enumerate(results):
-            if not entry.get("success", False):
+            if not isinstance(entry, dict):
+                raise BackendError(f"D1 statement {index} returned a non-object result")
+            if entry.get("success") is False:
                 raise BackendError(f"D1 statement {index} failed: {_describe_errors(entry)}")
             rows = (entry.get("results") or {}).get("rows") or []
             out.append([tuple(row) for row in rows])
@@ -171,6 +175,11 @@ class D1Database:
         for attempt in range(1, self._max_attempts + 1):
             try:
                 response = self._client.post(self._url, headers=self._headers, json=body)
+            except httpx.TransportError as exc:
+                if attempt < self._max_attempts:
+                    self._sleep(min(0.5 * 2 ** (attempt - 1), MAX_RETRY_AFTER_SECONDS))
+                    continue
+                raise BackendError(f"D1 request failed: {exc}") from exc
             except httpx.HTTPError as exc:
                 raise BackendError(f"D1 request failed: {exc}") from exc
             if response.status_code in RETRY_STATUSES and attempt < self._max_attempts:
@@ -236,6 +245,9 @@ def check_db() -> None:
         if store.get(key) != marker:
             raise BackendError("blob store returned different bytes than were written")
     finally:
-        store.delete(key)
+        try:
+            store.delete(key)
+        except Exception:  # best-effort cleanup must not mask the original get/put error
+            pass
     print("db ok")
 

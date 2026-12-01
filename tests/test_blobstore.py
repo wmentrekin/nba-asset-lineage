@@ -137,8 +137,18 @@ class TestOpenBlobstore:
         with pytest.raises(ConfigError) as excinfo:
             open_blobstore()
 
-        for name in ("R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PREFIX"):
+        for name in ("R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
             assert name in str(excinfo.value)
+
+    @pytest.mark.parametrize("value", [None, "", "  "])
+    def test_prefix_defaults_when_unset_or_empty(self, monkeypatch, value):
+        monkeypatch.setenv("LINEAGE_BACKEND", "cloudflare")
+        for name in ("CLOUDFLARE_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+            monkeypatch.setenv(name, "x")
+        if value is not None:
+            monkeypatch.setenv("R2_PREFIX", value)
+
+        assert open_blobstore()._prefix == "nba-lineage/"
 
     def test_cloudflare_backend_normalises_the_prefix(self, monkeypatch):
         monkeypatch.setenv("LINEAGE_BACKEND", "cloudflare")

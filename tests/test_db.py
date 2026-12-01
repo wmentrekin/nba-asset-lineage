@@ -23,6 +23,11 @@ def test_utc_timestamp_is_fixed_width_and_sorts_as_time():
     assert len(utc_timestamp()) == 27
 
 
+def test_utc_timestamp_rejects_naive_datetimes():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        utc_timestamp(dt.datetime(2026, 1, 2, 3, 4, 5))
+
+
 def test_split_script_keeps_semicolons_inside_strings_and_comments():
     script = "-- a; comment\nCREATE TABLE t (a TEXT DEFAULT 'x;y');\nINSERT INTO t VALUES ('1');\n"
 
@@ -70,6 +75,11 @@ class TestSqliteDatabase:
                 database.batch([("INSERT INTO t VALUES (1)", ()), ("INSERT INTO t VALUES (-1)", ())])
 
             assert database.query("SELECT count(*) FROM t") == [(0,)]
+
+    def test_batch_items_are_single_statements(self):
+        with SqliteDatabase() as database:
+            with pytest.raises(BackendError):
+                database.batch([("CREATE TABLE t (a); CREATE TABLE u (a)", ())])
 
     def test_errors_become_backend_errors(self):
         with SqliteDatabase() as database:
@@ -214,6 +224,41 @@ class TestD1Database:
         with pytest.raises(BackendError, match="no route"):
             _d1(handler).query("SELECT 1")
 
+    def test_transport_errors_are_retried_then_succeed(self):
+        attempts = []
+        sleeps = []
+
+        def handler(request):
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise httpx.ReadTimeout("slow")
+            return _ok([[1]])
+
+        assert _d1(handler, sleeps).query("SELECT 1") == [(1,)]
+        assert sleeps == [0.5, 1.0]
+
+    def test_transport_errors_give_up_after_max_attempts(self):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            raise httpx.ConnectError("down")
+
+        with pytest.raises(BackendError, match="down"):
+            _d1(handler, max_attempts=3).query("SELECT 1")
+        assert len(calls) == 3
+
+    def test_missing_success_flag_is_not_a_failure(self):
+        payload = {"success": True, "result": [{"results": {"rows": [[7]]}}]}
+
+        assert _d1(lambda request: httpx.Response(200, json=payload)).query("SELECT 7") == [(7,)]
+
+    def test_non_dict_result_entry_is_a_backend_error(self):
+        payload = {"success": True, "result": ["oops"]}
+
+        with pytest.raises(BackendError, match="non-object"):
+            _d1(lambda request: httpx.Response(200, json=payload)).query("SELECT 1")
+
     def test_wrong_number_of_results_is_an_error(self):
         with pytest.raises(BackendError, match="1 result"):
             _d1(lambda request: _ok([])).batch([("a", ()), ("b", ())])
@@ -279,3 +324,17 @@ def test_check_db_fails_when_the_blob_store_returns_other_bytes(monkeypatch):
     with pytest.raises(BackendError, match="different bytes"):
         check_db()
     assert liar.deleted.startswith("_check/")
+
+
+def test_check_db_delete_failure_does_not_mask_the_original_error(monkeypatch):
+    class Broken:
+        def put(self, key, data, **kwargs):
+            raise BackendError("put failed")
+
+        def delete(self, key):
+            raise RuntimeError("delete failed")
+
+    monkeypatch.setattr(db_module, "open_blobstore", lambda: Broken())
+
+    with pytest.raises(BackendError, match="put failed"):
+        check_db()

@@ -5,6 +5,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 from lineage import cli
 from lineage.cli import VERBS
 from lineage.config import BackendError
@@ -194,3 +196,31 @@ def test_derive_is_implemented_and_reports_bad_input_without_a_traceback(tmp_pat
     assert result.returncode == 1
     assert "derive failed:" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_fetch_with_malformed_json_payload_is_a_one_line_error(tmp_path, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    assert cli.main(["migrate"]) == 0
+    capsys.readouterr()
+
+    assert cli.main(["fetch", "--payload-file", str(bad)]) == 1
+
+    err = capsys.readouterr().err
+    assert err.startswith("fetch failed:")
+    assert len(err.strip().splitlines()) == 1
+
+
+@pytest.mark.parametrize("verb", ["derive", "validate", "export", "load"])
+def test_json_decode_errors_in_verbs_are_one_line_errors(monkeypatch, capsys, verb):
+    def boom(*args, **kwargs):
+        raise json.JSONDecodeError("bad", "{", 0)
+
+    for name in ("_run_derive", "run_validate", "run_export", "_run_load"):
+        monkeypatch.setattr(cli, name, boom)
+
+    assert cli.main([verb]) == 1
+
+    err = capsys.readouterr().err
+    assert err.startswith(f"{verb} failed:")
+    assert len(err.strip().splitlines()) == 1

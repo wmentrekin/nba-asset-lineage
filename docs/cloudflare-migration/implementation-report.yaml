@@ -66,9 +66,25 @@ test_summary:
 
 open_issues:
   - "B3: scoped grep still hits tests/test_derive.py:701 (comment 'Supabase') and tests/test_migrate.py:190 ('row level security' in a forbidden-terms list); tests/ is outside B3 scope. Also untracked/ignored src/nba_asset_lineage.egg-info/PKG-INFO is stale."
-  - "B3: lineage-load.yml carries a TEMPORARY push trigger on work/cloudflare-migration; remove before merge."
+  - "Temporary push trigger on lineage-load.yml is held back until the Cloudflare secrets exist; add it for the B4/live run and remove before merge."
   - "T5.1 expects published/meta.json generated_at to advance on every run, but T2.1 skips all PUTs when shas are unchanged, so it only advances when inputs or outputs change."
   - "source_record.r2_key stores the key relative to R2_PREFIX (raw/<source>/<sha>.json); the backfill (T4.1) must write the same form."
+
+fix_loop_1:
+  summary: "Code-review fixes 1-9 applied, each with a test."
+  changes:
+    - "migrate.py: each migration sent as one batch() of single statements (split_script) plus an INSERT OR IGNORE schema_migrations row; SqliteDatabase.batch no longer splits (each item is one statement, as on D1; only migrate.py sent multi-statement items)."
+    - "db.py: D1Database retries httpx.TransportError with the 429/5xx backoff and max attempts, then raises BackendError; a result entry fails only on success is False; non-dict entries raise BackendError; check_db marker delete is best-effort in its own try; utc_timestamp rejects naive datetimes (ValueError)."
+    - "config.py: R2_PREFIX defaults to nba-lineage/ when unset/empty (trailing slash still normalised); .env.example comment updated."
+    - "fetch.py: a dedupe hit bumps that row's fetched_at to utc_timestamp() (no blob write), so A->B->A selects A."
+    - "cli.py: json.JSONDecodeError is caught by fetch/derive/validate/export/publish/load with a one-line error."
+    - "Workflows: lineage-load Upload artifacts step has if: always(); tests.yml push trigger limited to branches [main]."
+  validation:
+    - "uv run pytest: 334 passed (was 317)"
+    - "load 2025_26 fixture: graph.json 742e581f..., graph.svg 1ebde74f... (match)"
+    - "load 2026_11 fixture: graph.json dadf2927..., graph.svg 4e635306... (match)"
+  not_done:
+    - "No real D1/R2 contact; D1 retry/batch behaviour covered by httpx.MockTransport only."
 
 handoff:
   current_state: in_progress

@@ -68,6 +68,19 @@ def test_store_payload_dedupes_identical_payload_with_no_blob_write(db, store):
     assert db.query("SELECT count(*) FROM source_record") == [(1,)]
 
 
+def test_store_payload_dedupe_hit_makes_that_payload_the_newest(db, store):
+    other = json.dumps({"b": 2}).encode()
+    a_id, _ = store_payload(db, store, RAW, "u")
+    b_id, _ = store_payload(db, store, other, "u")
+    assert db.query("SELECT id FROM source_record ORDER BY fetched_at DESC LIMIT 1") == [(b_id,)]
+
+    again_id, inserted = store_payload(db, store, RAW, "u")
+
+    assert (again_id, inserted) == (a_id, False)
+    assert db.query("SELECT id FROM source_record ORDER BY fetched_at DESC LIMIT 1") == [(a_id,)]
+    assert db.query("SELECT count(*) FROM source_record") == [(2,)]
+
+
 def test_store_payload_survives_losing_the_insert_race(db, store):
     sha = hashlib.sha256(RAW).hexdigest()
 

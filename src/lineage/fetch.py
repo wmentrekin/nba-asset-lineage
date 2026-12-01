@@ -38,7 +38,7 @@ def store_payload(
 ) -> tuple[int, bool]:
     """Validate `raw` as JSON, then store its bytes in the blob store and a source_record row.
 
-    Deduped by sha256: an already-known payload costs one D1 read and no blob write.
+    Deduped by sha256: an already-known payload costs a D1 read plus a fetched_at bump and no blob write.
     Returns (source_record_id, inserted) where inserted is False if an identical payload was
     already stored.
     """
@@ -47,7 +47,13 @@ def store_payload(
 
     source_record_id = _find_by_sha(db, payload_sha256)
     inserted = source_record_id is None
-    if inserted:
+    if not inserted:
+        # A payload seen again becomes the newest one (A -> B -> A must select A again).
+        db.query(
+            "UPDATE source_record SET fetched_at = ? WHERE id = ?",
+            (utc_timestamp(), source_record_id),
+        )
+    else:
         r2_key = f"raw/{source}/{payload_sha256}.json"
         store.put(r2_key, raw, content_type="application/json")
         rows = db.query(
