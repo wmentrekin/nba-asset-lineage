@@ -87,7 +87,7 @@ fix_loop_1:
   changes:
     - "migrate.py: each migration sent as one batch() of single statements (split_script) plus an INSERT OR IGNORE schema_migrations row; SqliteDatabase.batch no longer splits (each item is one statement, as on D1; only migrate.py sent multi-statement items)."
     - "db.py: D1Database retries httpx.TransportError with the 429/5xx backoff and max attempts, then raises BackendError; a result entry fails only on success is False; non-dict entries raise BackendError; check_db marker delete is best-effort in its own try; utc_timestamp rejects naive datetimes (ValueError)."
-    - "config.py: R2_PREFIX defaults to "" (dedicated bucket root); non-empty values get a trailing slash."
+    - "config.py: R2_PREFIX defaults to empty (dedicated bucket root); non-empty values get a trailing slash."
     - "fetch.py: a dedupe hit bumps that row's fetched_at to utc_timestamp() (no blob write), so A->B->A selects A."
     - "cli.py: json.JSONDecodeError is caught by fetch/derive/validate/export/publish/load with a one-line error."
     - "Workflows: lineage-load Upload artifacts step has if: always(); tests.yml push trigger limited to branches [main]."
@@ -97,6 +97,24 @@ fix_loop_1:
     - "load 2026_11 fixture: graph.json dadf2927..., graph.svg 4e635306... (match)"
   not_done:
     - "No real D1/R2 contact; D1 retry/batch behaviour covered by httpx.MockTransport only."
+
+b4_backfill:
+  task: "T4.1 (data-engineer, sonnet)"
+  changes:
+    - "scripts/backfill_from_supabase.py (new, TEMPORARY): SourceReader protocol + PsycopgReader (lazy psycopg import, SET default_transaction_read_only = on) ; run_backfill = migrate -> abort unless target source_record empty -> write blobs at raw/<source>/<orig sha>.json (json.dumps default separators, utf-8) and INSERT all source_record rows in ONE batch (original id/source/source_url/payload_sha256, fetched_at via utc_timestamp, byte_size, reserialized=1; ints only bound to INTEGER columns) -> verify blobs parse equal + max(id) -> cli._run_derive (same path as `lineage derive`, stores curated files) -> parity diff on player/pick/transaction/asset_movement (natural keys, asset_movement.id ignored, counterparties as lists, source_record_id compared directly) -> archive (CSV per table, payloads/<id>.json, manifest.json). Exit 1 on any diff; archive is written even when parity fails."
+    - "--dry-run-local DIR forces LINEAGE_BACKEND=local + LINEAGE_LOCAL_DIR=DIR and exits 2 if LINEAGE_BACKEND=cloudflare; main(argv, reader_factory) lets tests inject a reader."
+    - "tests/test_backfill.py (new, 6 tests, no psycopg): FakeReader from a real local derive of the 2026_11 fixture + data/ (plus an obsolete curated_pick_events row, tz-shifted fetched_at); covers non-empty-target abort, id/sha/fetched_at/key/reserialized preservation, blob equality, parity pass, tampered rows fail parity, archive + manifest, dry-run cloudflare refusal."
+    - ".github/workflows/backfill.yml (new, TEMPORARY): push on work/cloudflare-migration limited to the two paths + workflow_dispatch; concurrency group lineage-load; DATABASE_URL + six Cloudflare secrets; uv sync --frozen; `uv run --with 'psycopg[binary]>=3.2'`; uploads supabase-archive (retention 90, if: always())."
+  validation:
+    - "uv run pytest -q: green"
+    - "load 2025_26 fixture: graph.json 742e581f10ef, graph.svg 1ebde74f1cdb (unchanged)"
+    - "backfill.yml parses as YAML; git grep psycopg -- src pyproject.toml uv.lock empty"
+  not_done:
+    - "Not run against real Supabase/D1/R2 (no credentials used). Live parity is the B4 run."
+  notes:
+    - "The derive step bumps fetched_at of the three curated source_records to now (store_payload dedupe behaviour, same as every normal derive); only the feed/obsolete rows keep the Supabase fetched_at."
+    - "If a data/*.json file changed since Supabase last derived, its curated sha differs: derive inserts a new source_record (id > max) and parity reports transaction.source_record_id differences, a legitimate flag."
+    - "Remove script + workflow in T4.2; supabase-archive/ is not in .gitignore (only produced in CI)."
 
 handoff:
   current_state: in_progress
