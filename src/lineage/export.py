@@ -12,6 +12,7 @@ import json
 import pathlib
 from typing import Any
 
+from lineage.blobstore import open_blobstore
 from lineage.db import connect
 from lineage.derive import (
     KIND_BASELINE,
@@ -251,8 +252,8 @@ def build_export_from_inputs(
     if feed_fixture:
         feed_payload = json.loads(pathlib.Path(feed_fixture).read_text())
     else:
-        with connect() as conn:
-            _, feed_payload = select_feed_payload(conn)
+        with connect() as db:
+            _, feed_payload = select_feed_payload(db, open_blobstore())
     graph = build_graph(feed_payload, snapshot, curated, corrections)
     return build_export(graph, snapshot), snapshot
 

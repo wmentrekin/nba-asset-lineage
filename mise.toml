@@ -7,11 +7,11 @@ description = "Install project dependencies"
 run = "uv sync"
 
 [tasks.check_db]
-description = "Confirm the app can connect to DATABASE_URL"
+description = "Confirm D1 and R2 (or the local backend) are reachable"
 run = "uv run lineage check-db"
 
 [tasks.migrate]
-description = "Apply the lineage schema"
+description = "Apply pending migrations from migrations/"
 run = "uv run lineage migrate"
 
 [tasks.fetch]
@@ -34,8 +34,12 @@ run = "uv run lineage export"
 description = "Draw graph.svg from graph.json"
 run = "uv run lineage render"
 
+[tasks.publish]
+description = "Upload graph.json, graph.svg and meta.json to R2 published/"
+run = "uv run lineage publish"
+
 [tasks.load]
-description = "Run fetch, derive, validate, export, render in sequence"
+description = "Run fetch, derive, validate, export, render, publish in sequence"
 run = "uv run lineage load"
 
 [tasks.test]

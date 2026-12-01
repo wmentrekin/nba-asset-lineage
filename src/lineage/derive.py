@@ -98,25 +98,31 @@ CURATED_SOURCES: dict[str, tuple[str, str]] = {
     "corrections": (SOURCE_CORRECTIONS, "corrections.json"),
 }
 
-TRUNCATE_SQL = (
-    "truncate lineage.asset_movement, lineage.transaction, lineage.pick, lineage.player "
-    "restart identity cascade"
+# Child tables first: D1 enforces foreign keys.
+DELETE_SQL = (
+    "DELETE FROM asset_movement",
+    'DELETE FROM "transaction"',
+    "DELETE FROM pick",
+    "DELETE FROM player",
 )
-INSERT_PLAYER_SQL = "insert into lineage.player (id, full_name, slug) values (%s, %s, %s)"
+INSERT_PLAYER_SQL = "INSERT INTO player (id, full_name, slug) VALUES "
 INSERT_PICK_SQL = (
-    "insert into lineage.pick (id, draft_year, round, original_team, protections) "
-    "values (%s, %s, %s, %s, %s)"
+    "INSERT INTO pick (id, draft_year, round, original_team, protections) VALUES "
 )
 INSERT_TRANSACTION_SQL = (
-    "insert into lineage.transaction "
+    'INSERT INTO "transaction" '
     "(id, occurred_on, kind, description, group_key, source_record_id, counterparties, note) "
-    "values (%s, %s, %s, %s, %s, %s, %s, %s)"
+    "VALUES "
 )
 INSERT_MOVEMENT_SQL = (
-    "insert into lineage.asset_movement "
+    "INSERT INTO asset_movement "
     "(transaction_id, asset_type, asset_id, from_holder, to_holder, contract_type, note) "
-    "values (%s, %s, %s, %s, %s, %s, %s)"
+    "VALUES "
 )
+
+# D1 limits: 100 bound parameters and 100 KB of SQL per statement.
+MAX_STATEMENT_PARAMS = 100
+MAX_STATEMENT_BYTES = 90_000
 
 
 class DeriveError(ValueError):
@@ -869,8 +875,37 @@ def graph_to_json(graph: DerivedGraph) -> str:
     return json.dumps(graph_to_dict(graph), indent=2, sort_keys=True)
 
 
-def load_graph(conn, graph: DerivedGraph, source_record_ids: dict[str, int]) -> None:
-    """Truncate the derived tables and reinsert the whole graph in one DB transaction."""
+def _insert_statements(prefix: str, rows: list[tuple]) -> list[tuple[str, tuple]]:
+    """Chunk `rows` into multi-row INSERTs that respect D1's per-statement limits."""
+    if not rows:
+        return []
+    group = "(" + ", ".join("?" * len(rows[0])) + ")"
+    statements: list[tuple[str, tuple]] = []
+    chunk: list[tuple] = []
+    chunk_params = 0
+    chunk_bytes = len(prefix)
+    for row in rows:
+        row_bytes = len(group) + 2 + sum(len(str(value).encode()) for value in row if value is not None)
+        if chunk and (
+            chunk_params + len(row) > MAX_STATEMENT_PARAMS
+            or chunk_bytes + row_bytes > MAX_STATEMENT_BYTES
+        ):
+            statements.append(_chunk_statement(prefix, group, chunk))
+            chunk, chunk_params, chunk_bytes = [], 0, len(prefix)
+        chunk.append(row)
+        chunk_params += len(row)
+        chunk_bytes += row_bytes
+    statements.append(_chunk_statement(prefix, group, chunk))
+    return statements
+
+
+def _chunk_statement(prefix: str, group: str, chunk: list[tuple]) -> tuple[str, tuple]:
+    params = tuple(value for row in chunk for value in row)
+    return prefix + ", ".join([group] * len(chunk)), params
+
+
+def load_graph(db, graph: DerivedGraph, source_record_ids: dict[str, int]) -> None:
+    """Delete the derived tables child-first and reinsert the whole graph in one batch."""
     missing = sorted(
         {transaction.source_key for transaction in graph.transactions}
         - set(source_record_ids)
@@ -878,70 +913,65 @@ def load_graph(conn, graph: DerivedGraph, source_record_ids: dict[str, int]) -> 
     if missing:
         raise DeriveError(f"no source_record id for source key(s): {', '.join(missing)}")
 
-    with conn.cursor() as cur:
-        cur.execute(TRUNCATE_SQL)
-        cur.executemany(
-            INSERT_PLAYER_SQL,
-            [(player.id, player.full_name, player.slug) for player in graph.players],
-        )
-        cur.executemany(
-            INSERT_PICK_SQL,
-            [
-                (pick.id, pick.draft_year, pick.round, pick.original_team, pick.protections)
-                for pick in graph.picks
-            ],
-        )
-        cur.executemany(
-            INSERT_TRANSACTION_SQL,
-            [
-                (
-                    transaction.id,
-                    transaction.occurred_on,
-                    transaction.kind,
-                    transaction.description,
-                    transaction.group_key,
-                    source_record_ids[transaction.source_key],
-                    transaction.counterparties,
-                    transaction.note,
-                )
-                for transaction in graph.transactions
-            ],
-        )
-        cur.executemany(
-            INSERT_MOVEMENT_SQL,
-            [
-                (
-                    movement.transaction_id,
-                    movement.asset_type,
-                    movement.asset_id,
-                    movement.from_holder,
-                    movement.to_holder,
-                    movement.contract_type,
-                    movement.note,
-                )
-                for movement in graph.movements
-            ],
-        )
-    conn.commit()
+    statements: list[tuple[str, tuple]] = [(sql, ()) for sql in DELETE_SQL]
+    statements += _insert_statements(
+        INSERT_PLAYER_SQL,
+        [(player.id, player.full_name, player.slug) for player in graph.players],
+    )
+    statements += _insert_statements(
+        INSERT_PICK_SQL,
+        [
+            (pick.id, pick.draft_year, pick.round, pick.original_team, pick.protections)
+            for pick in graph.picks
+        ],
+    )
+    statements += _insert_statements(
+        INSERT_TRANSACTION_SQL,
+        [
+            (
+                transaction.id,
+                transaction.occurred_on.isoformat(),
+                transaction.kind,
+                transaction.description,
+                transaction.group_key,
+                source_record_ids[transaction.source_key],
+                json.dumps(transaction.counterparties),
+                transaction.note,
+            )
+            for transaction in graph.transactions
+        ],
+    )
+    statements += _insert_statements(
+        INSERT_MOVEMENT_SQL,
+        [
+            (
+                movement.transaction_id,
+                movement.asset_type,
+                movement.asset_id,
+                movement.from_holder,
+                movement.to_holder,
+                movement.contract_type,
+                movement.note,
+            )
+            for movement in graph.movements
+        ],
+    )
+    db.batch(statements)
 
 
-def select_feed_payload(conn) -> tuple[int, dict[str, Any]]:
+def select_feed_payload(db, store) -> tuple[int, dict[str, Any]]:
     """Return (source_record id, payload) for the most recently fetched feed record."""
-    with conn.cursor() as cur:
-        cur.execute(
-            "select id, payload from lineage.source_record where source = %s "
-            "order by fetched_at desc, id desc limit 1",
-            (SOURCE_FEED,),
-        )
-        row = cur.fetchone()
-    if row is None:
+    rows = db.query(
+        "SELECT id, r2_key FROM source_record WHERE source = ? "
+        "ORDER BY fetched_at DESC, id DESC LIMIT 1",
+        (SOURCE_FEED,),
+    )
+    if not rows:
         raise DeriveError(
             f"no source_record with source={SOURCE_FEED!r}; run `lineage fetch` first"
         )
-    payload = row[1]
-    if isinstance(payload, (str, bytes)):
-        payload = json.loads(payload)
-    return row[0], payload
+    source_record_id, r2_key = rows[0]
+    return source_record_id, json.loads(store.get(r2_key))
 
 
 def load_inputs(data_dir: Path) -> tuple[Snapshot, CuratedEvents, Corrections]:

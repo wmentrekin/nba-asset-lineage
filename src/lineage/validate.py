@@ -11,6 +11,7 @@ import json
 import pathlib
 from dataclasses import dataclass
 
+from lineage.blobstore import open_blobstore
 from lineage.db import connect
 from lineage.derive import (
     CONTRACT_DRAFT_RIGHTS,
@@ -91,8 +92,8 @@ def load_graph_for_validation(
     if feed_fixture:
         feed_payload = json.loads(pathlib.Path(feed_fixture).read_text())
     else:
-        with connect() as conn:
-            _, feed_payload = select_feed_payload(conn)
+        with connect() as db:
+            _, feed_payload = select_feed_payload(db, open_blobstore())
     graph = build_graph(feed_payload, snapshot, curated, corrections)
     return graph, snapshot, curated
 

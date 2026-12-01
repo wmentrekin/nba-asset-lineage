@@ -12,6 +12,45 @@ DATA_DIR = REPO_ROOT / "data"
 FEED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "nba_player_movement_mem_2025_26.json"
 
 
+CLOUDFLARE_ENV_VARS = (
+    "CLOUDFLARE_ACCOUNT_ID",
+    "D1_DATABASE_ID",
+    "CLOUDFLARE_API_TOKEN",
+    "R2_BUCKET",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_PREFIX",
+)
+
+
+@pytest.fixture(autouse=True)
+def local_backend(tmp_path, monkeypatch):
+    """Force every test (and its subprocesses) onto sqlite + a temp dir, never Cloudflare."""
+    for name in CLOUDFLARE_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LINEAGE_BACKEND", "local")
+    monkeypatch.setenv("LINEAGE_LOCAL_DIR", str(tmp_path / "lineage-local"))
+
+
+@pytest.fixture
+def db():
+    """A real in-memory sqlite database with the project migrations applied."""
+    from lineage.db import SqliteDatabase
+    from lineage.migrate import apply_migrations
+
+    database = SqliteDatabase(":memory:")
+    apply_migrations(database, REPO_ROOT / "migrations")
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def store(tmp_path):
+    from lineage.blobstore import LocalStore
+
+    return LocalStore(tmp_path / "blobs")
+
+
 @pytest.fixture
 def feed_payload():
     return json.loads(FEED_FIXTURE.read_text())

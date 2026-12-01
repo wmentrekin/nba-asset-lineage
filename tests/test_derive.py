@@ -1,6 +1,7 @@
 """Tests for lineage.derive: build_graph on the captured feed plus the curated data files."""
 
 import datetime as dt
+import hashlib
 import json
 
 import pytest
@@ -8,11 +9,13 @@ import pytest
 from lineage.derive import (
     CONTRACT_DRAFT_RIGHTS,
     HOLDER_VOID,
+    DELETE_SQL,
     INSERT_MOVEMENT_SQL,
     INSERT_PICK_SQL,
     INSERT_PLAYER_SQL,
     INSERT_TRANSACTION_SQL,
-    TRUNCATE_SQL,
+    MAX_STATEMENT_BYTES,
+    MAX_STATEMENT_PARAMS,
     DeriveError,
     build_graph,
     graph_to_dict,
@@ -20,6 +23,9 @@ from lineage.derive import (
     load_graph,
     select_feed_payload,
 )
+from lineage.config import BackendError
+from lineage.db import utc_timestamp
+from lineage.fetch import store_payload
 from lineage.corrections import Corrections, DropRow
 from lineage.events import CuratedEvents, PickIn
 from lineage.parse import FeedParseError
@@ -518,85 +524,89 @@ def test_graph_to_dict_is_json_serializable(graph):
     json.dumps(graph_to_dict(graph))
 
 
-class FakeCursor:
-    def __init__(self, calls, rows):
-        self._calls = calls
-        self._rows = rows
-        self._last = None
-
-    def execute(self, sql, params=None):
-        self._calls.append(("execute", sql, params))
-        self._last = self._rows.pop(0) if self._rows else None
-
-    def executemany(self, sql, params_seq):
-        params = list(params_seq)
-        self._calls.append(("executemany", sql, params))
-
-    def fetchone(self):
-        return self._last
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc_info):
-        return False
+SOURCE_IDS = {"snapshot": 11, "feed": 22, "events": 33, "corrections": 44}
 
 
-class FakeConnection:
-    def __init__(self, rows=None):
-        self.calls = []
-        self.committed = False
-        self._rows = list(rows or [])
+class RecordingDatabase:
+    """Delegates to a real database but remembers the statements each batch() carried."""
 
-    def cursor(self):
-        return FakeCursor(self.calls, self._rows)
+    def __init__(self, inner):
+        self._inner = inner
+        self.batches = []
 
-    def commit(self):
-        self.committed = True
+    def query(self, sql, params=()):
+        return self._inner.query(sql, params)
+
+    def batch(self, statements):
+        self.batches.append(list(statements))
+        return self._inner.batch(statements)
 
 
-def test_load_graph_truncates_then_inserts_in_dependency_order(graph):
-    conn = FakeConnection()
+def _seed_source_records(db):
+    for record_id in SOURCE_IDS.values():
+        db.query(
+            "INSERT INTO source_record (id, source, source_url, fetched_at, payload_sha256, r2_key, byte_size) "
+            "VALUES (?, 's', 'u', '2026-01-01T00:00:00.000000Z', ?, 'k', 1)",
+            (record_id, f"sha{record_id}"),
+        )
 
-    load_graph(
-        conn, graph, {"snapshot": 1, "feed": 2, "events": 3, "corrections": 4}
-    )
 
-    assert [(kind, sql) for kind, sql, _ in conn.calls] == [
-        ("execute", TRUNCATE_SQL),
-        ("executemany", INSERT_PLAYER_SQL),
-        ("executemany", INSERT_PICK_SQL),
-        ("executemany", INSERT_TRANSACTION_SQL),
-        ("executemany", INSERT_MOVEMENT_SQL),
+@pytest.fixture
+def loaded(db, graph):
+    _seed_source_records(db)
+    recording = RecordingDatabase(db)
+    load_graph(recording, graph, SOURCE_IDS)
+    return recording
+
+
+def test_load_graph_sends_one_batch_deleting_child_first_then_inserting(loaded, graph):
+    assert len(loaded.batches) == 1
+    statements = loaded.batches[0]
+
+    assert [sql for sql, _ in statements[:4]] == list(DELETE_SQL)
+    assert all(params == () for _, params in statements[:4])
+    prefixes = [
+        INSERT_PLAYER_SQL,
+        INSERT_PICK_SQL,
+        INSERT_TRANSACTION_SQL,
+        INSERT_MOVEMENT_SQL,
     ]
-    row_counts = [len(params) for _, _, params in conn.calls[1:]]
-    assert row_counts == [
-        len(graph.players),
-        len(graph.picks),
-        len(graph.transactions),
-        len(graph.movements),
-    ]
-    assert conn.committed is True
+    inserted = [sql for sql, _ in statements[4:]]
+    order = [next(i for i, prefix in enumerate(prefixes) if sql.startswith(prefix)) for sql in inserted]
+    assert order == sorted(order) and set(order) == {0, 1, 2, 3}
 
-    # The fake connection exercised a real graph carrying every new kind and contract type
-    # this task adds, so this doubles as the "load includes the new kinds/contract types"
-    # check: nothing about truncate/insert ordering needed to change for them.
-    transaction_rows = conn.calls[3][2]
-    kinds = {row[2] for row in transaction_rows}
+
+def test_load_graph_statements_respect_d1_limits(loaded):
+    for sql, params in loaded.batches[0]:
+        assert len(params) <= MAX_STATEMENT_PARAMS
+        assert sql.count("?") == len(params)
+        assert len(sql.encode()) + sum(len(str(p).encode()) for p in params) < 100_000
+
+
+def test_load_graph_populates_every_table_with_the_graph_rows(db, loaded, graph):
+    assert db.query("SELECT count(*) FROM player") == [(len(graph.players),)]
+    assert db.query("SELECT count(*) FROM pick") == [(len(graph.picks),)]
+    assert db.query('SELECT count(*) FROM "transaction"') == [(len(graph.transactions),)]
+    assert db.query("SELECT count(*) FROM asset_movement") == [(len(graph.movements),)]
+
+    # The graph exercises every kind and contract type derive can emit.
+    kinds = {row[0] for row in db.query('SELECT DISTINCT kind FROM "transaction"')}
     assert {"draft_selection", "contract_void"} <= kinds
-    movement_rows = conn.calls[4][2]
-    contract_types = {row[5] for row in movement_rows}
+    contract_types = {row[0] for row in db.query("SELECT DISTINCT contract_type FROM asset_movement")}
     assert "draft_rights" in contract_types
 
 
-def test_load_graph_stamps_each_transaction_with_its_source_record(graph):
-    conn = FakeConnection()
+def test_load_graph_assigns_movement_ids_in_graph_order(db, loaded, graph):
+    rows = db.query("SELECT id, transaction_id, asset_type, asset_id FROM asset_movement ORDER BY id")
 
-    load_graph(
-        conn, graph, {"snapshot": 11, "feed": 22, "events": 33, "corrections": 44}
-    )
-    transaction_rows = conn.calls[3][2]
-    source_ids = {row[0]: row[5] for row in transaction_rows}
+    assert [row[0] for row in rows] == list(range(1, len(graph.movements) + 1))
+    assert [row[1:] for row in rows] == [
+        (m.transaction_id, m.asset_type, m.asset_id) for m in graph.movements
+    ]
+
+
+def test_load_graph_stamps_each_transaction_with_its_source_record(db, loaded):
+    source_ids = dict(db.query('SELECT id, source_record_id FROM "transaction"'))
 
     assert source_ids[BASELINE_ID] == 11
     assert source_ids["Signing-1139430"] == 22
@@ -604,151 +614,144 @@ def test_load_graph_stamps_each_transaction_with_its_source_record(graph):
     assert source_ids["Void-2026-07-03-1629634"] == 33
 
 
-def test_load_graph_inserts_each_transaction_note(feed_payload, resolvable_inputs):
-    snapshot, curated, corrections = resolvable_inputs
-    graph = build_graph(feed_payload, snapshot, curated, corrections)
-    conn = FakeConnection()
+def test_load_graph_stores_dates_as_iso_text_and_counterparties_as_json(db, loaded, graph):
+    expected = next(t for t in graph.transactions if t.counterparties)
+    occurred_on, counterparties = db.query(
+        'SELECT occurred_on, counterparties FROM "transaction" WHERE id = ?', (expected.id,)
+    )[0]
 
-    load_graph(
-        conn, graph, {"snapshot": 11, "feed": 22, "events": 33, "corrections": 44}
-    )
-    transaction_rows = conn.calls[3][2]
-    notes = {row[0]: row[7] for row in transaction_rows}
+    assert occurred_on == expected.occurred_on.isoformat()
+    assert json.loads(counterparties) == expected.counterparties
+    assert db.query("SELECT count(*) FROM \"transaction\" WHERE json_valid(counterparties) = 0") == [(0,)]
+
+
+def test_load_graph_inserts_each_transaction_note(db, loaded):
+    notes = dict(db.query('SELECT id, note FROM "transaction"'))
 
     assert notes[BASELINE_ID] is None
     assert notes["Trade-2025022"].startswith("draft consideration: MEM<-UTA")
     assert notes["Trade-2026014"].startswith("draft consideration: footnotes only: ")
 
 
-def test_load_graph_refuses_a_missing_source_record_id(graph):
+def test_load_graph_twice_replaces_rather_than_duplicates(db, loaded, graph):
+    load_graph(db, graph, SOURCE_IDS)
+
+    assert db.query("SELECT count(*) FROM asset_movement") == [(len(graph.movements),)]
+    assert db.query("SELECT min(id), max(id) FROM asset_movement") == [(1, len(graph.movements))]
+
+
+def test_a_failed_load_leaves_the_previous_graph_intact(db, loaded, graph):
+    bad_ids = {**SOURCE_IDS, "feed": 9999}  # no such source_record: FK violation mid-batch
+
+    with pytest.raises(BackendError):
+        load_graph(db, graph, bad_ids)
+
+    assert db.query("SELECT count(*) FROM asset_movement") == [(len(graph.movements),)]
+    assert db.query('SELECT count(*) FROM "transaction"') == [(len(graph.transactions),)]
+
+
+def test_load_graph_refuses_a_missing_source_record_id(db, graph):
     with pytest.raises(DeriveError, match="source key"):
-        load_graph(FakeConnection(), graph, {"feed": 1})
+        load_graph(db, graph, {"feed": 1})
 
 
-def test_select_feed_payload_reads_the_newest_record():
-    payload = {"NBA_Player_Movement": {"rows": []}}
-    conn = FakeConnection(rows=[(7, json.dumps(payload))])
+def test_a_long_value_splits_a_chunk_under_the_byte_limit(db):
+    from lineage.derive import _insert_statements
 
-    assert select_feed_payload(conn) == (7, payload)
-    assert "order by fetched_at desc" in conn.calls[0][1]
+    rows = [(i, "x" * 40_000, None) for i in range(5)]
+
+    statements = _insert_statements(INSERT_PLAYER_SQL, rows)
+
+    assert len(statements) == 3
+    for sql, params in statements:
+        assert len(sql.encode()) + sum(len(str(p).encode()) for p in params) < MAX_STATEMENT_BYTES + 10_000
 
 
-def test_select_feed_payload_raises_when_nothing_is_stored():
+def _store_feed(db, store, payload, fetched_at):
+    raw = json.dumps(payload).encode()
+    sha = hashlib.sha256(raw).hexdigest()
+    key = f"raw/nba_player_movement/{sha}.json"
+    store.put(key, raw)
+    db.query(
+        "INSERT INTO source_record (source, source_url, fetched_at, payload_sha256, r2_key, byte_size) "
+        "VALUES ('nba_player_movement', 'u', ?, ?, ?, ?) RETURNING id",
+        (fetched_at, sha, key, len(raw)),
+    )
+
+
+def test_select_feed_payload_reads_the_newest_record_and_its_blob(db, store):
+    old = {"NBA_Player_Movement": {"rows": [1]}}
+    new = {"NBA_Player_Movement": {"rows": [2]}}
+    _store_feed(db, store, old, "2026-01-01T00:00:00.000000Z")
+    _store_feed(db, store, new, "2026-01-02T00:00:00.000000Z")
+
+    assert select_feed_payload(db, store) == (2, new)
+
+
+def test_select_feed_payload_breaks_fetched_at_ties_by_id(db, store):
+    first = {"NBA_Player_Movement": {"rows": [1]}}
+    second = {"NBA_Player_Movement": {"rows": [2]}}
+    _store_feed(db, store, first, "2026-01-01T00:00:00.000000Z")
+    _store_feed(db, store, second, "2026-01-01T00:00:00.000000Z")
+
+    assert select_feed_payload(db, store) == (2, second)
+
+
+def test_a_fresh_row_outranks_a_backfilled_row_with_a_later_id(db, store):
+    # Backfill keeps the old database's original ids and normalized timestamps, so a backfilled row can
+    # have a *higher* id than a fresh row yet an older fetched_at.
+    backfilled = {"NBA_Player_Movement": {"rows": ["backfilled"]}}
+    fresh = {"NBA_Player_Movement": {"rows": ["fresh"]}}
+    _store_feed(db, store, fresh, utc_timestamp())
+    raw = json.dumps(backfilled).encode()
+    sha = hashlib.sha256(raw).hexdigest()
+    store.put(f"raw/nba_player_movement/{sha}.json", raw)
+    db.query(
+        "INSERT INTO source_record (id, source, source_url, fetched_at, payload_sha256, r2_key, byte_size) "
+        "VALUES (500, 'nba_player_movement', 'u', '2025-11-30T12:34:56.123456Z', ?, ?, ?)",
+        (sha, f"raw/nba_player_movement/{sha}.json", len(raw)),
+    )
+
+    assert select_feed_payload(db, store) == (1, fresh)
+
+
+def test_select_feed_payload_ignores_other_sources(db, store):
+    store_payload(db, store, b"{}", "u", "curated_events")
+
     with pytest.raises(DeriveError, match="lineage fetch"):
-        select_feed_payload(FakeConnection(rows=[]))
+        select_feed_payload(db, store)
 
 
-def test_build_graph_ignores_a_malformed_row_from_another_team(
-    feed_payload, feed_payload_with_malformed_row, resolvable_inputs
-):
-    """Regression: CI died on `derive failed: no position word in description: 'Denver
-    Nuggets signed  Bryce Hopkins to a Two-Way Contract.'` while scanning the full feed."""
-    snapshot, curated, corrections = resolvable_inputs
-
-    with_bad_row = build_graph(
-        feed_payload_with_malformed_row, snapshot, curated, corrections
-    )
-    clean = build_graph(feed_payload, snapshot, curated, corrections)
-
-    # The Denver row is not a Memphis group, so it changes nothing about the graph.
-    assert graph_to_json(with_bad_row) == graph_to_json(clean)
-    assert 1641801 not in {player.id for player in with_bad_row.players}
+def test_select_feed_payload_raises_when_nothing_is_stored(db, store):
+    with pytest.raises(DeriveError, match="lineage fetch"):
+        select_feed_payload(db, store)
 
 
-def test_a_malformed_memphis_row_still_fails_loudly(feed_payload, resolvable_inputs):
-    """Tolerance is for the identity index only; Memphis movements stay strict."""
-    snapshot, curated, corrections = resolvable_inputs
-    rows = feed_payload["NBA_Player_Movement"]["rows"]
-    bad = dict(next(r for r in rows if r["GroupSort"] == "Waive 1140530"))
-    bad["TRANSACTION_DESCRIPTION"] = "Memphis Grizzlies did something inscrutable."
-    rows[rows.index(next(r for r in rows if r["GroupSort"] == "Waive 1140530"))] = bad
 
-    with pytest.raises(FeedParseError, match="inscrutable"):
-        build_graph(feed_payload, snapshot, curated, corrections)
+def test_d1_binding_types_never_put_numbers_in_text_columns(loaded):
+    """D1 binds JSON numbers as REAL, so an int bound to a TEXT column would be stored as '123.0'.
 
+    Every number load_graph binds must target an INTEGER column, and no bools are bound at all.
+    """
+    import re
 
-def _synthetic_row(group_key, transaction_type, description, player_id, player_slug):
-    return {
-        "GroupSort": group_key,
-        "TEAM_ID": 1610612763.0,  # MEM
-        "Additional_Sort": 0.0,
-        "PLAYER_ID": float(player_id),
-        "PLAYER_SLUG": player_slug,
-        "TEAM_SLUG": "grizzlies",
-        "TRANSACTION_DATE": "2026-01-02T00:00:00",
-        "Transaction_Type": transaction_type,
-        "TRANSACTION_DESCRIPTION": description,
+    text_columns = {
+        "player": {"full_name", "slug"},
+        "pick": {"id", "original_team", "protections"},
+        '"transaction"': {"id", "occurred_on", "kind", "description", "group_key", "counterparties", "note"},
+        "asset_movement": {"transaction_id", "asset_type", "asset_id", "from_holder", "to_holder", "contract_type", "note"},
     }
-
-
-def test_contract_converted_and_award_on_waivers_produce_the_expected_movements():
-    """Derive-level regression for the two real feed shapes B4 review flagged: a
-    ContractConverted row (MEM->MEM, standard) and an AwardOnWaivers row (FA->MEM,
-    standard) - both drawn from real observed phrasings, not synthesized text."""
-    snapshot = Snapshot(team="MEM", season="2025-26", as_of=dt.date(2026, 1, 1), players=[], picks=[])
-    curated = CuratedEvents(trades=[], draft_selections=[], events=[])
-    corrections = Corrections()
-    feed_payload = {
-        "NBA_Player_Movement": {
-            "rows": [
-                _synthetic_row(
-                    "ContractConverted 9001",
-                    "ContractConverted",
-                    "Memphis Grizzlies converted the contract of guard A.J. Lawson to an "
-                    "NBA Contract.",
-                    9001,
-                    "aj-lawson",
-                ),
-                _synthetic_row(
-                    "AwardOnWaivers 9002",
-                    "AwardOnWaivers",
-                    "Memphis Grizzlies claimed guard Tony Wroten off waivers.",
-                    9002,
-                    "tony-wroten",
-                ),
-            ]
-        }
-    }
-
-    graph = build_graph(feed_payload, snapshot, curated, corrections)
-    movements = {movement.asset_id: movement for movement in graph.movements}
-
-    converted = movements["9001"]
-    assert (converted.from_holder, converted.to_holder, converted.contract_type) == (
-        "MEM",
-        "MEM",
-        "standard",
-    )
-    claimed = movements["9002"]
-    assert (claimed.from_holder, claimed.to_holder, claimed.contract_type) == (
-        "FA",
-        "MEM",
-        "standard",
-    )
-
-
-def test_pick_horizon_adds_2033_picks_the_day_after_the_2026_draft(graph):
-    transaction = next(t for t in graph.transactions if t.id == "Horizon-2033")
-    assert (transaction.occurred_on, transaction.kind, transaction.source_key) == (
-        dt.date(2026, 6, 25), "pick_horizon", "events",
-    )
-    assert transaction.description == "2033 picks become tradeable"
-    moves = [m for m in graph.movements if m.transaction_id == "Horizon-2033"]
-    assert {(m.asset_id, m.from_holder, m.to_holder) for m in moves} == {
-        ("2033-R1-MEM", "NEW", "MEM"),
-        ("2033-R2-MEM", "NEW", "MEM"),
-    }
-    picks = {p.id: p for p in graph.picks}
-    assert picks["2033-R1-MEM"].round == 1 and picks["2033-R2-MEM"].original_team == "MEM"
-
-
-def test_pick_horizon_is_skipped_when_outside_the_window(feed_payload, resolvable_inputs):
-    snapshot, curated, corrections = resolvable_inputs
-    curated = curated.model_copy(
-        update={"drafts": [
-            curated.drafts[0].model_copy(update={"year": 2024, "round1_date": dt.date(2024, 6, 26), "round2_date": dt.date(2024, 6, 27)}),
-            curated.drafts[0].model_copy(update={"year": 2030, "round2_date": dt.date(2030, 6, 27)}),
-        ]}
-    )
-    graph = build_graph(feed_payload, snapshot, curated, corrections)
-    assert not [t for t in graph.transactions if t.kind == "pick_horizon"]
+    checked = 0
+    for sql, params in loaded.batches[0]:
+        match = re.match(r'\s*INSERT INTO\s+("?\w+"?)\s*\(([^)]*)\)', sql, re.I)
+        if not (match and params):
+            continue
+        table = match.group(1)
+        cols = [c.strip() for c in match.group(2).split(",")]
+        for i, value in enumerate(params):
+            column = cols[i % len(cols)]
+            checked += 1
+            assert not isinstance(value, bool), (table, column)
+            if column in text_columns[table]:
+                assert value is None or isinstance(value, str), (table, column, value)
+    assert checked

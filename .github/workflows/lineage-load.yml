@@ -2,6 +2,11 @@ name: Lineage Load
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 10 * * 1'   # weekly, Mondays 10:17 UTC
+
+permissions:
+  contents: read
 
 concurrency:
   group: lineage-load
@@ -13,7 +18,13 @@ jobs:
     timeout-minutes: 15
 
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LINEAGE_BACKEND: cloudflare
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
     steps:
       - name: Checkout repository
@@ -31,6 +42,9 @@ jobs:
         run: |
           uv sync --frozen
 
+      - name: Migrate
+        run: uv run lineage migrate
+
       - name: Fetch feed
         run: uv run lineage fetch --save-to exports/nba_player_movement.json
 
@@ -46,7 +60,11 @@ jobs:
       - name: Render
         run: uv run lineage render
 
+      - name: Publish
+        run: uv run lineage publish
+
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lineage-outputs

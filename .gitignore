@@ -9,3 +9,4 @@ tmp/
 *.egg-info/
 build/
 dist/
+.local/
