@@ -74,14 +74,15 @@ research:
   supabase_teardown: "Export with psycopg/pg_dump; delete in dashboard (permanent); disconnect via Supabase Org > Integrations and uninstall/remove repo from the Supabase GitHub App; drop 'Supabase Preview' from any required checks."
 
 acceptance_criteria:
-  - "No psycopg, DATABASE_URL, Supabase, RLS or Postgres-specific SQL remains in src/, sql or migrations, tests, workflows, mise.toml, README.md or AGENTS.md."
+  - "At merge, no psycopg, DATABASE_URL, Supabase, RLS or Postgres-specific SQL remains in src/, tests/, migrations/, pyproject.toml, uv.lock, .github/, mise.toml, README.md or AGENTS.md (docs/cloudflare-setup.md's decommission checklist and docs/cloudflare-migration/ are exempt)."
   - "lineage migrate creates the consolidated schema on D1 and is a no-op on re-run."
   - "lineage fetch stores the feed bytes in R2 under a sha256 key and a source_record row in D1; re-fetching identical bytes inserts nothing."
   - "lineage derive rebuilds the four derived tables in one atomic D1 request (proven by the B0 spike) and leaves the previous data intact if any statement fails."
-  - "validate/export read the newest feed from R2 via D1 metadata and produce byte-identical graph.json/SVG to the current Supabase-backed run on the same feed."
+  - "validate/export read the newest feed from R2 via D1 metadata and produce graph.json/SVG byte-identical to the baseline sha256s recorded in plan.yaml."
   - "lineage publish uploads graph.json and the SVG to R2; the workflow runs it after render."
   - "Lineage Load runs green on a daily cron and on dispatch with only Cloudflare secrets."
-  - "Backfill copies every Supabase source_record into D1 + R2 with matching sha256 and fetched_at; derived-table row counts and contents match Supabase for the newest feed."
+  - "Backfill copies every Supabase source_record into D1 + R2, keeping id, payload_sha256 and (normalized) fetched_at; stored payloads parse equal to Supabase's; derived tables match Supabase for the newest feed. Done on the branch before merge."
+  - "An archive (CSV + raw payloads) of the Supabase lineage schema exists outside Supabase before the owner deletes the project."
   - "The full test suite passes offline with no Cloudflare credentials."
   - "docs/cloudflare-setup.md lists the resources, token scopes and GitHub secrets, plus the Supabase decommission steps."
 

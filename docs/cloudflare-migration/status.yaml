@@ -28,9 +28,9 @@ branching:
   branch_name: "work/cloudflare-migration"
 
 summary:
-  current_focus: "Plan review, then the pre-execution checkpoint"
-  last_completed: "Discovery: repo DB inventory + Cloudflare/Supabase platform facts"
-  current_blocker: "PR #8 merge; owner Cloudflare setup"
+  current_focus: "Pre-execution checkpoint"
+  last_completed: "Plan revised after review (loop 1/2); PR #8 merged, main merged in at e628348"
+  current_blocker: "Owner decision: proceed / revise"
 
 artifacts:
   requirements: docs/cloudflare-migration/requirements.yaml
@@ -45,10 +45,11 @@ pr:
 agents:
   - {id: orchestrator, role: orchestrator, status: active, stage: planning}
   - {id: repo-researcher, role: repo-researcher, requested_provider_model: explore, status: done, task: "DB touchpoint inventory"}
+  - {id: reviewer, role: reviewer, requested_provider_model: sonnet, status: done, task: "Plan critique: 4 blocking, 9 should-fix"}
   - {id: platform-researcher, role: platform-researcher, requested_provider_model: general-purpose, status: done, task: "D1/R2/Supabase facts"}
 
 loops:
-  planning_review: {count: 0, max: 2}
+  planning_review: {count: 1, max: 2}
   execution_verification: {count: 0, max: 2}
 
 checkpoint:
