@@ -32,7 +32,7 @@ flag only; data, derive, validate and the database are unchanged.
 
 - **D1** holds the five data tables and `schema_migrations`. `derive` is the only
   writer of the derived tables, and each run reloads them with a child-first
-  `DELETE` followed by re-inserts. That daily delete-and-reload is the one
+  `DELETE` followed by re-inserts. That delete-and-reload is the one
   sanctioned destructive database operation.
 - **R2** holds blobs in the dedicated `nba-asset-lineage` bucket, at the bucket root
   (an optional `R2_PREFIX` override exists but is empty by default):
@@ -171,7 +171,7 @@ Locally, copy `.env.example` to `.env` and fill in the Cloudflare values, or set
 development sandbox cannot reach NBA hosts, so live fetches only run in
 GitHub Actions or on a machine with real network access.
 
-The Lineage Load workflow runs daily at 10:17 UTC and can also be started from the
+The Lineage Load workflow runs weekly (Mondays, 10:17 UTC) and can also be started from the
 Actions tab (`workflow_dispatch`). Schedules and manual dispatch only work once the
 workflow file is on the default branch. `.github/workflows/tests.yml` runs the
 offline pytest suite on every push and pull request, with no secrets.

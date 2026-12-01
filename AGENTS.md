@@ -37,7 +37,7 @@ this smaller scope is proven correct.
 - `derive` is a pure function of raw payloads + `data/*.json` + code. It rebuilds all derived
   tables with a child-first `DELETE` plus re-insert in one batch request, with fully
   deterministic row ordering.
-- The Lineage Load workflow runs daily (cron) and on manual dispatch; `tests.yml` runs pytest
+- The Lineage Load workflow runs weekly (Mondays, cron) and on manual dispatch; `tests.yml` runs pytest
   on push and pull request.
 - Strands (per-asset holder timelines) are computed on demand by `lineage/timeline.py`; they are
   never stored.
@@ -48,7 +48,7 @@ this smaller scope is proven correct.
 - Unparseable pick text in a transaction description fails the load loudly — it does not get
   silently dropped or guessed at.
 - Escalate before any destructive database operation. The one sanctioned exception is `derive`'s
-  daily child-first `DELETE` and reload of the derived tables.
+  child-first `DELETE` and reload of the derived tables.
 - Python only, managed with `uv`. No Node, no frontend.
 - Keep the schema at five data tables (plus the `schema_migrations` bookkeeping table) unless the
   user explicitly agrees to add one.

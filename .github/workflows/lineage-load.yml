@@ -3,7 +3,7 @@ name: Lineage Load
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 10 * * *'
+    - cron: '17 10 * * 1'   # weekly, Mondays 10:17 UTC
 
 permissions:
   contents: read
