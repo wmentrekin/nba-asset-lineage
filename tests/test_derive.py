@@ -698,7 +698,7 @@ def test_select_feed_payload_breaks_fetched_at_ties_by_id(db, store):
 
 
 def test_a_fresh_row_outranks_a_backfilled_row_with_a_later_id(db, store):
-    # Backfill keeps Supabase's original ids and normalized timestamps, so a backfilled row can
+    # Backfill keeps the old database's original ids and normalized timestamps, so a backfilled row can
     # have a *higher* id than a fresh row yet an older fetched_at.
     backfilled = {"NBA_Player_Movement": {"rows": ["backfilled"]}}
     fresh = {"NBA_Player_Movement": {"rows": ["fresh"]}}

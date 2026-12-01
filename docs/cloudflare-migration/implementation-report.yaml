@@ -12,10 +12,10 @@ summary:
     and the publish verb are in the working tree (uncommitted). 317 tests pass offline; both baseline fixtures
     reproduce the plan's graph.json/graph.svg sha256s byte-for-byte.
 
-task_batches_attempted: ["B1", "B2"]
-task_batches_completed: ["B1", "B2"]
+task_batches_attempted: ["B1", "B2", "B3"]
+task_batches_completed: ["B1", "B2", "B3"]
 
-domains_touched: ["data-engineer"]
+domains_touched: ["data-engineer", "platform-engineer"]
 
 model_usage:
   tasks:
@@ -23,6 +23,7 @@ model_usage:
     - {task_id: "T1.2", role: "data-engineer", requested_tier: "balanced", requested_model: "sonnet", actual_model: "sonnet", requested_reasoning: "high", actual_reasoning: "high", accepted_first_attempt: null, escalation_count: 0}
     - {task_id: "T1.3", role: "data-engineer", requested_tier: "balanced", requested_model: "sonnet", actual_model: "sonnet", requested_reasoning: "medium", actual_reasoning: "high", accepted_first_attempt: null, escalation_count: 0}
     - {task_id: "T2.1", role: "data-engineer", requested_tier: "balanced", requested_model: "sonnet", actual_model: "sonnet", requested_reasoning: "medium", actual_reasoning: "high", accepted_first_attempt: null, escalation_count: 0}
+    - {task_id: "T3.1", role: "platform-engineer", requested_tier: "balanced", requested_model: "sonnet", actual_model: "sonnet", requested_reasoning: "medium", actual_reasoning: "low", accepted_first_attempt: null, escalation_count: 0}
   routing_notes:
     - "The handoff set reasoning high for the whole run, so T1.3 and T2.1 ran at high instead of the plan's medium."
 
@@ -36,8 +37,9 @@ changes:
     - "src/lineage/{config,db,blobstore,migrate,fetch,derive,validate,export,timeline,cli,publish}.py"
     - "pyproject.toml, uv.lock (psycopg removed, boto3>=1.36 added), .gitignore (.local/)"
     - "tests/{conftest,test_migrate,test_db,test_blobstore,test_fetch,test_derive,test_cli,test_publish}.py"
+    - "B3: .github/workflows/{lineage-load,tests}.yml, mise.toml, .env.example, README.md, AGENTS.md, docs/cloudflare-setup.md (new)"
   modules: ["lineage.db", "lineage.blobstore", "lineage.config", "lineage.publish"]
-  docs_updated: ["docs/cloudflare-migration/implementation-report.yaml"]
+  docs_updated: ["docs/cloudflare-migration/implementation-report.yaml", "README.md", "AGENTS.md", "docs/cloudflare-setup.md"]
 
 local_validation:
   checks_run:
@@ -45,8 +47,10 @@ local_validation:
     - "lineage load --feed-fixture nba_player_movement_mem_2025_26.json: graph.json 742e581f..., graph.svg 1ebde74f... (match baseline)"
     - "lineage load --feed-fixture nba_player_movement_mem_2026_11.json: graph.json dadf2927..., graph.svg 4e635306... (match baseline)"
     - "local end-to-end migrate -> fetch --payload-file -> derive -> validate -> export round trip (tests/test_cli.py)"
+    - "B3: both workflows parse as YAML; scoped grep clean in B3-owned files; uv run pytest -q green"
   failures: []
   skipped:
+    - "B3: actionlint not installed; YAML parse check only."
     - "No call to D1 or R2: D1Database is covered by httpx.MockTransport, R2Store by botocore Stubber."
     - "B0 spike not run: D1Database.batch() assumes the REST {batch:[...]} shape and its atomicity is unverified."
 
@@ -61,10 +65,12 @@ test_summary:
   gaps: []
 
 open_issues:
+  - "B3: scoped grep still hits tests/test_derive.py:701 (comment 'Supabase') and tests/test_migrate.py:190 ('row level security' in a forbidden-terms list); tests/ is outside B3 scope. Also untracked/ignored src/nba_asset_lineage.egg-info/PKG-INFO is stale."
+  - "B3: lineage-load.yml carries a TEMPORARY push trigger on work/cloudflare-migration; remove before merge."
   - "T5.1 expects published/meta.json generated_at to advance on every run, but T2.1 skips all PUTs when shas are unchanged, so it only advances when inputs or outputs change."
   - "source_record.r2_key stores the key relative to R2_PREFIX (raw/<source>/<sha>.json); the backfill (T4.1) must write the same form."
 
 handoff:
   current_state: in_progress
   next_owner: "work"
-  next_action: "Review B1/B2; run B0 and adjust D1Database.batch() if needed; then B3."
+  next_action: "Review B1-B3; run B0 and adjust D1Database.batch() if needed; then B4."

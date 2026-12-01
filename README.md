@@ -8,9 +8,10 @@ Memphis-owned future draft picks are strands running between them.
 
 ## How it works
 
-A raw NBA player-movement JSON feed is fetched and stored verbatim in a
-`lineage` schema in Supabase (5 tables: `source_record`, `player`, `pick`,
-`transaction`, `asset_movement`). A deterministic `derive` step turns the raw
+A raw NBA player-movement JSON feed is fetched and stored verbatim in R2
+(content-addressed by sha256) and indexed in a Cloudflare D1 database (5 data
+tables: `source_record`, `player`, `pick`, `transaction`, `asset_movement`, plus
+the `schema_migrations` bookkeeping table that `migrate` maintains). A deterministic `derive` step turns the raw
 payloads plus curated data files into transaction and asset-movement rows.
 `validate` checks the result for graph invariants, then `export` writes
 `graph.json` and `render` draws `graph.svg` from it. In `graph.json`, each
@@ -26,6 +27,24 @@ Player assets and nodes also carry `hidden`: a player is hidden when every Memph
 segment is a 10-day contract and he first arrived by signing (not trade or draft), and a
 node is hidden when every movement in it touches a hidden player. It is an export-level
 flag only; data, derive, validate and the database are unchanged.
+
+## Storage
+
+- **D1** holds the five data tables and `schema_migrations`. `derive` is the only
+  writer of the derived tables, and each run reloads them with a child-first
+  `DELETE` followed by re-inserts. That daily delete-and-reload is the one
+  sanctioned destructive database operation.
+- **R2** holds blobs under the prefix `R2_PREFIX` (default `nba-lineage/`) in the
+  personal site's bucket:
+  - `raw/<source>/<payload_sha256>.json` — raw payload bytes, immutable.
+  - `published/graph.json`, `published/graph.svg`, `published/meta.json` — the
+    outputs of `publish`, with the input and output sha256s and `generated_at`.
+    `publish` skips the upload when those shas are unchanged.
+- **Local backend** for offline development: `LINEAGE_BACKEND=local` swaps D1 for a
+  sqlite file and R2 for a directory under `LINEAGE_LOCAL_DIR` (default `.local/`).
+  No network or credentials needed. See `.env.example` for every variable.
+
+The Cloudflare setup is in `docs/cloudflare-setup.md`.
 
 ## The rendered graph
 
@@ -102,14 +121,15 @@ byte-identical SVG.
 | `mise run` task | What it does |
 | --- | --- |
 | `setup` | `uv sync` the project dependencies |
-| `check_db` | Confirm the app can connect to `DATABASE_URL` |
-| `migrate` | Apply the `lineage` schema |
+| `check_db` | Confirm the configured backend is reachable (D1 `SELECT 1`, R2 put/get/delete of a marker key) |
+| `migrate` | Apply pending migrations from `migrations/` and record them in `schema_migrations` |
 | `fetch` | Pull the raw player-movement feed and store it (`--payload-file PATH` to read a saved payload instead of the network, `--save-to PATH` to also write the raw bytes to disk) |
 | `derive` | Rebuild transaction/asset rows from raw payloads + data files (`--feed-fixture PATH`, `--dry-run`) |
 | `validate` | Check the derived data against graph invariants (`--feed-fixture PATH`, `--strict`) |
 | `export` | Write `graph.json` (`--feed-fixture PATH`, `--out PATH`) |
 | `render` | Draw `graph.svg` from `graph.json` (`--in PATH`, `--out PATH`, `--highlight ASSET_ID\|none`) |
-| `load` | Run fetch, derive, validate, export, render in sequence (`--feed-fixture PATH`) |
+| `publish` | Upload `graph.json`, `graph.svg` and `meta.json` to `published/` in R2 (skipped when unchanged) |
+| `load` | Run fetch, derive, validate, export, render, publish in sequence (`--feed-fixture PATH` runs offline: no fetch, no publish) |
 | `test` | Run the offline pytest suite |
 
 ## Data files
@@ -146,13 +166,15 @@ holds more than three two-way contracts.
 
 ## Environment
 
-Locally, set `DATABASE_URL` in a `.env` file. In CI it is a repo secret. This
+Locally, copy `.env.example` to `.env` and fill in the Cloudflare values, or set
+`LINEAGE_BACKEND=local` for an offline run. In CI they are repo secrets. This
 development sandbox cannot reach NBA hosts, so live fetches only run in
 GitHub Actions or on a machine with real network access.
 
-The Lineage Load workflow is `workflow_dispatch`-only (manual trigger from the
-Actions tab), and that only works once the workflow file is on the default
-branch. On a feature branch, run `mise run load` locally instead.
+The Lineage Load workflow runs daily at 10:17 UTC and can also be started from the
+Actions tab (`workflow_dispatch`). Schedules and manual dispatch only work once the
+workflow file is on the default branch. `.github/workflows/tests.yml` runs the
+offline pytest suite on every push and pull request, with no secrets.
 
 The previous multi-season implementation lives in git history on `main`
 before this reset.
