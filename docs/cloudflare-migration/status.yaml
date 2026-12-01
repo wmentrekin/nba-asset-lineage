@@ -28,7 +28,7 @@ branching:
   branch_name: "work/cloudflare-migration"
 
 summary:
-  current_focus: "Live Lineage Load on the branch (temporary push trigger)"
+  current_focus: "PR #10 ready for owner review/merge"
   last_completed: "Plan revised after review (loop 1/2); PR #8 merged, main merged in at e628348"
   current_blocker: "none (B0/B4 wait on owner Cloudflare setup)"
 
@@ -40,7 +40,7 @@ artifacts:
 pr:
   number: 10
   url: "https://github.com/wmentrekin/nba-asset-lineage/pull/10"
-  status: "draft"
+  status: "ready_for_review"
 
 agents:
   - {id: orchestrator, role: orchestrator, status: active, stage: planning}
@@ -59,6 +59,7 @@ checkpoint:
 
 blockers: []
 decisions:
+  - "Live Lineage Load job 142409224988 green on Cloudflare: migrate no-op, new feed source_record id=32, derive 48/24/61/119, validate ok (warnings only), export, render, publish to R2 published/. Temporary push trigger removed."
   - "B4 backfill run 142408899629 on 405f7c9: 11 source_records copied (ids preserved, max 31), parity 0 diffs (player 48, pick 24, transaction 59, asset_movement 117), archive artifact supabase-archive (90 days). Backfill script/workflow removed afterwards."
   - "Checkpoint: proceed. Scheduler: GitHub cron, accept the 60-day auto-disable. Bucket: superseded, see the dedicated-bucket decision below."
   - "Merge PR #8 first; new PR for this work."

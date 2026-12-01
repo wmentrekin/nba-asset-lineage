@@ -4,10 +4,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 10 * * *'
-  # TEMPORARY: live Cloudflare run on the branch before merge (schedule and dispatch only run
-  # from main). Remove this trigger before merging PR #10.
-  push:
-    branches: ['work/cloudflare-migration']
 
 permissions:
   contents: read
