@@ -45,7 +45,7 @@ WAIVER = "Waive-1140530"  # Nov 16: PJ Hall's two-way waived...
 MASHACK_SIGNING = "Signing-1140528"  # ...and Jahmai Mashack's two-way signed the same day
 CONVERSION = "Signing-1146537"  # Mar 4: Prosper's two-way becomes a real contract
 FIRST_DRAFT = "Draft-2026-06-23-2026-R1-MEM"
-LAST_DRAFT = "Draft-2026-06-24-2026-R2-MEM"
+LAST_DRAFT = "Draft-2026-06-24-2026-R2-IND"
 HIDDEN_PLAYER = "1629646"  # Charles Bassey: one 10-day contract, nothing else
 HIDDEN_NODE = "Signing-1139430"  # his 10-day signing
 JJJ = "1628991"
@@ -552,34 +552,34 @@ def _date_x(export, date):
     return scale(dt.date.fromisoformat(date))
 
 
-def test_the_2027_block_reserves_a_slot_per_pick_in_sort_key_order(root, bands):
+def test_the_2031_block_reserves_a_slot_per_pick_in_sort_key_order(root, bands):
     blocks = _pick_blocks(root)
     _, _, row_height = bands["pick"]
 
-    assert blocks[2027].get("data-slots").split() == ["2027-R1-MEM", "2027-R1-LAL", "2027-R2-MEM"]
+    assert blocks[2031].get("data-slots").split() == ["2031-R1-MEM", "2031-R1-PHX", "2031-R2-MEM"]
 
-    # Before the trade the LAL slot is already there, empty, between the two MEM picks.
-    own_first = _strand_points(root, "2027-R1-MEM")
-    own_second = _strand_points(root, "2027-R2-MEM")
+    # Before the trade the PHX slot is already there, empty, between the two MEM picks.
+    own_first = _strand_points(root, "2031-R1-MEM")
+    own_second = _strand_points(root, "2031-R2-MEM")
     assert _y_at(own_second, 101.0) - _y_at(own_first, 101.0) == pytest.approx(2 * row_height)
 
     after = _node_x(root, TRADE) + 100
-    lal = _strand_points(root, "2027-R1-LAL")
-    assert _y_at(lal, after) - _y_at(own_first, after) == pytest.approx(row_height)
-    assert _y_at(own_second, after) - _y_at(lal, after) == pytest.approx(row_height)
+    phx = _strand_points(root, "2031-R1-PHX")
+    assert _y_at(phx, after) - _y_at(own_first, after) == pytest.approx(row_height)
+    assert _y_at(own_second, after) - _y_at(phx, after) == pytest.approx(row_height)
 
 
 def test_a_traded_in_pick_fills_its_slot_and_nothing_else_in_its_year_moves(root):
     x = _node_x(root, TRADE)
-    block_shift = _block_offsets(_pick_blocks(root)[2027])[1][0]
-    lal = _strand_points(root, "2027-R1-LAL")
+    block_shift = _block_offsets(_pick_blocks(root)[2031])[1][0]
+    phx = _strand_points(root, "2031-R1-PHX")
 
     # The arriving pick holds one y from its connector's end to its block's one shift.
-    entry = _x_range(lal)[0]
-    assert {round(y, 2) for px, y in lal if entry <= px <= block_shift} == {
-        round(_y_at(lal, entry), 2)
+    entry = _x_range(phx)[0]
+    assert {round(y, 2) for px, y in phx if entry <= px <= block_shift} == {
+        round(_y_at(phx, entry), 2)
     }
-    for asset_id in ("2027-R1-MEM", "2027-R2-MEM"):
+    for asset_id in ("2031-R1-MEM", "2031-R2-MEM"):
         points = _strand_points(root, asset_id)
         assert _y_at(points, x - 5) == _y_at(points, x + 100)
         assert _shift_start(points) == pytest.approx(block_shift)

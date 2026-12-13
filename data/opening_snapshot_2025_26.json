@@ -181,26 +181,27 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2026,
       "round": 1,
-      "original_team": "ORL",
+      "original_team": "PHX",
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "From the Desmond Bane trade (2025-06-15). Carried an inherited swap complex vs PHX/WAS from the 2023 Beal chain (mechanics medium confidence); resolved on draft night 2026 via swap-downs to #17 (OKC) then #21 (DET), used on Karim Lopez.",
-      "source_url": "https://www.espn.com/nba/story/_/id/45517668/sources-grizzlies-trade-desmond-bane-magic-blockbuster-deal"
+      "note": "Phoenix's own 2026 1st (with a swap complex vs ORL/WAS, not exercised), from the Desmond Bane trade (2025-06-15); landed #16 and was traded to OKC on draft night 2026 (Bennett Stirtz). Previously mislabelled ORL. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies"
     },
     {
       "draft_year": 2026,
       "round": 2,
-      "original_team": "MEM",
+      "original_team": "IND",
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Used at #32 on Richie Saunders (2026-06-24)."
+      "note": "Indiana's 2026 2nd, acquired 2021-08-07 (via MIL, Grayson Allen trade); used at #32 on Richie Saunders. Memphis's own 2026 2nd had gone to the Clippers via ATL and UTA long before (#36). Previously mislabelled MEM. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://www.nbcsports.com/nba/news/2026-nba-draft-complete-list-of-every-pick-from-round-1-and-round-2"
     },
     {
       "draft_year": 2027,
@@ -209,16 +210,7 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
-    },
-    {
-      "draft_year": 2027,
-      "round": 2,
-      "original_team": "MEM",
-      "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2028,
@@ -227,16 +219,7 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
-    },
-    {
-      "draft_year": 2028,
-      "round": 2,
-      "original_team": "MEM",
-      "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2029,
@@ -245,16 +228,17 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22. Memphis holds a top-2-protected right to swap this pick with Orlando's 2029 1st (Bane trade, 2025-06-15); swap rights are footnotes, not assets."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Memphis holds a top-2-protected right to swap this pick with Orlando's 2029 1st (Bane trade, 2025-06-15); swap rights are footnotes, not assets. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2029,
       "round": 2,
-      "original_team": "MEM",
+      "original_team": "POR",
       "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "verified": true,
+      "confidence": "high",
+      "note": "Portland's own 2029 2nd, from Indiana in the Jay Huff trade (2025-07-06). Was missing from the snapshot. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://www.basketball-reference.com/teams/MEM/2026_transactions.html"
     },
     {
       "draft_year": 2030,
@@ -263,7 +247,7 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Memphis also holds a swap on this pick: it keeps the more favorable of its own and the less favorable of PHX/WAS (2023-07-11 Suns trade); swap rights are footnotes."
     },
     {
       "draft_year": 2030,
@@ -272,17 +256,18 @@
       "protections": "unprotected",
       "verified": true,
       "confidence": "high",
-      "note": "From the Desmond Bane trade (2025-06-15).",
+      "note": "From the Desmond Bane trade (2025-06-15). Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
       "source_url": "https://www.espn.com/nba/story/_/id/45517668/sources-grizzlies-trade-desmond-bane-magic-blockbuster-deal"
     },
     {
       "draft_year": 2030,
       "round": 2,
       "original_team": "MEM",
-      "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "protections": "protected 31-50; conveys to MIN if 51-60 (2024-07-06 four-team trade)",
+      "verified": true,
+      "confidence": "high",
+      "note": "Own 2nd, owed to Minnesota only if it lands 51-60. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies"
     },
     {
       "draft_year": 2031,
@@ -291,16 +276,17 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2031,
       "round": 2,
       "original_team": "MEM",
       "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "verified": true,
+      "confidence": "high",
+      "note": "Own 2nd, still held. Indiana holds a swap: Memphis keeps the more favorable of its own and the less favorable of IND/MIA (2025-07-06 Jay Huff trade); swap rights are footnotes. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://basketball.realgm.com/nba/teams/Memphis-Grizzlies/14/draft-picks"
     },
     {
       "draft_year": 2032,
@@ -309,24 +295,36 @@
       "protections": null,
       "verified": true,
       "confidence": "high",
-      "note": "Own first; no trade found sending it out before 2025-10-22."
+      "note": "Own first; no trade found sending it out before 2025-10-22. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions."
     },
     {
       "draft_year": 2032,
       "round": 2,
       "original_team": "MEM",
       "protections": null,
-      "verified": false,
-      "confidence": "low",
-      "note": "No source found either way on whether Memphis still owns this 2nd as of 2025-10-22."
+      "verified": true,
+      "confidence": "high",
+      "note": "Own 2nd, still held. Later swap rights with PHI/UTA/NOP attach to this pick; swap rights are footnotes. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://basketball.realgm.com/nba/teams/Memphis-Grizzlies/14/draft-picks"
+    },
+    {
+      "draft_year": 2032,
+      "round": 2,
+      "original_team": "GSW",
+      "protections": "top-50 protected (conveys only if 51-60)",
+      "verified": true,
+      "confidence": "high",
+      "note": "Golden State's own 2032 2nd, from the Warriors with Jessup's rights and #59 (2025-07-06). Was missing from the snapshot. Audited 2026-12-13 against Salary Swish trade history, RealGM future picks (2026-12-12) and Basketball-Reference transactions.",
+      "source_url": "https://www.salaryswish.com/trades/players/justinian-jessup"
     }
   ],
   "known_omissions_to_verify": [
     "Jahmai Mashack removed: his two-way signing is dated 2025-11-16 (replacing waived PJ Hall), so the opening-night two-ways were Small, Hall, Prosper."
   ],
   "pick_inventory_caveats": [
-    "Own 2nd-round picks 2027-2032 are unverified (low confidence): no source found either way. (The three seconds sent to Detroit on 2026-07-08 were Detroit's own picks from the draft-night swap-down, not Memphis's, so they do not reduce this list.)",
+    "Pick inventory audited 2026-12-13 trade by trade (Salary Swish, RealGM, Basketball-Reference, NBC draft list). Every row is verified.",
+    "Not owned as of 2025-10-22: own 2027 2nd (to HOU 2023-07-08, now CHA), own 2028 and 2029 2nds (to PHX 2023-07-11, now BKN), own 2026 2nd (to LAC via ATL/UTA).",
     "Not owned as of 2025-10-22 (already sent to Portland 2025-06-25 in the Cedric Coward trade): 2028-R1-ORL, 2027-R2 via ATL, 2028-R2 via SAC.",
-    "Swap rights are footnotes, not assets: 2029 1st swap with ORL (top-2 protected)."
+    "Swap rights are footnotes, not assets: 2029 1st swap with ORL (top-2 protected; ORL owes its 2029 2nd if protected), 2030 1st swap with PHX/WAS, 2031 2nd swap with IND/MIA."
   ]
 }

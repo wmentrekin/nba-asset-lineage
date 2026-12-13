@@ -67,7 +67,7 @@ def test_baseline_node_holds_the_whole_opening_inventory(graph):
     assert baseline.group_key is None
     assert baseline.source_key == "snapshot"
     assert sum(1 for m in movements if m.asset_type == "player") == 18
-    assert sum(1 for m in movements if m.asset_type == "pick") == 16
+    assert sum(1 for m in movements if m.asset_type == "pick") == 15
     assert all(m.from_holder is None and m.to_holder == "MEM" for m in movements)
 
 
@@ -217,12 +217,12 @@ def test_expiries_add_twelve_transactions_to_the_fixture(graph):
 
 
 def test_movements_add_up_across_baseline_curated_trades_draft_and_void(graph):
-    """Baseline (18 players + 16 picks) plus the 6 curated pick-in movements (LAL 2027 R1,
-    PHX 2031 R1, DAL 2029 R2, WAS 2029 R2, GSW 2030 R1, WAS 2033 R2) plus the 3 draft
+    """Baseline (18 players + 15 picks) plus the 6 curated pick-in movements (LAL 2027 R1,
+    PHX 2031 R1, HOU 2029 R2, LAL 2029 R2, GSW 2030 R1, WAS 2033 R2) plus the 3 draft
     selections (a pick-used and a player-drafted movement each) plus the 1 contract_void,
     on top of the feed's own non-baseline movements."""
     baseline_movements = [m for m in graph.movements if m.transaction_id == BASELINE_ID]
-    assert len(baseline_movements) == 34
+    assert len(baseline_movements) == 33
 
     curated_pick_ins = {
         (m.transaction_id, m.asset_id)
@@ -232,8 +232,8 @@ def test_movements_add_up_across_baseline_curated_trades_draft_and_void(graph):
     assert curated_pick_ins >= {
         ("Trade-2025022", "2027-R1-LAL"),
         ("Trade-2025022", "2031-R1-PHX"),
-        ("Trade-2026006", "2029-R2-DAL"),
-        ("Trade-2026006", "2029-R2-WAS"),
+        ("Trade-2026006", "2029-R2-HOU"),
+        ("Trade-2026006", "2029-R2-LAL"),
         ("Trade-2026006", "2030-R1-GSW"),
         ("Trade-2026006", "2033-R2-WAS"),
     }
@@ -244,7 +244,7 @@ def test_movements_add_up_across_baseline_curated_trades_draft_and_void(graph):
     void_movements = [m for m in graph.movements if m.transaction_id.startswith("Void-")]
     assert len(void_movements) == 1
 
-    assert len(graph.movements) == 109  # 107 + 2 pick_horizon
+    assert len(graph.movements) == 108  # 106 + 2 pick_horizon
 
 
 def test_trade_2025022_has_four_players_and_two_picks_in_each_direction(graph):
@@ -266,8 +266,8 @@ def test_trade_2026006_has_four_curated_pick_movements(graph):
     ]
 
     assert {m.asset_id for m in pick_movements} == {
-        "2029-R2-DAL",
-        "2029-R2-WAS",
+        "2029-R2-HOU",
+        "2029-R2-LAL",
         "2030-R1-GSW",
         "2033-R2-WAS",
     }
@@ -333,7 +333,7 @@ def test_curated_draft_selection_becomes_a_node_with_two_movements(graph):
 
 
 def test_saunders_draft_selection_uses_the_curated_real_player_id(graph):
-    node = next(t for t in graph.transactions if t.id == "Draft-2026-06-24-2026-R2-MEM")
+    node = next(t for t in graph.transactions if t.id == "Draft-2026-06-24-2026-R2-IND")
     movement = next(
         m
         for m in graph.movements
@@ -366,7 +366,7 @@ def test_saunders_two_way_signing_continues_his_draft_rights_strand(
         ("MEM", "MEM", "two_way"),
     ]
     assert build_timelines(graph.movements)[("player", "1643563")] == [
-        Segment("Draft-2026-06-24-2026-R2-MEM", "Signing-1157609", "MEM", CONTRACT_DRAFT_RIGHTS),
+        Segment("Draft-2026-06-24-2026-R2-IND", "Signing-1157609", "MEM", CONTRACT_DRAFT_RIGHTS),
         Segment("Signing-1157609", None, "MEM", "two_way"),
     ]
 

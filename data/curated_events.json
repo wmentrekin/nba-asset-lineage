@@ -20,8 +20,8 @@
         {
           "pick_id": "2027-R1-LAL",
           "from": "UTA",
-          "protections": "unprotected",
-          "source_url": "https://www.espn.com/nba/story/_/id/47818224/sources-grizzlies-trade-jaren-jackson-jr-jazz-8-player-deal",
+          "protections": "top-4 protected; converts to the Lakers' 2027 2nd if not conveyed",
+          "source_url": "https://www.hoopsrumors.com/2026/02/grizzlies-trading-jaren-jackson-jr-to-jazz.html",
           "verified": true,
           "confidence": "high"
         },
@@ -36,7 +36,8 @@
       ],
       "picks_out": [],
       "footnotes": [
-        "Also received a 2027 1st: the most favorable of UTA/CLE/MIN. Not an asset until it resolves to one team's pick."
+        "Also received a 2027 1st: the most favorable of UTA/CLE/MIN. Not an asset until it resolves to one team's pick.",
+        "If the Lakers' 2027 1st lands 1-4 it stays with LAL and Memphis gets the Lakers' 2027 2nd instead."
       ]
     },
     {
@@ -72,18 +73,18 @@
       "confidence": "medium",
       "picks_in": [
         {
-          "pick_id": "2029-R2-DAL",
+          "pick_id": "2029-R2-HOU",
           "from": "DAL",
           "protections": null,
-          "source_url": "https://www.nba.com/grizzlies/news/grizzlies-acquire-isaiah-stewart-aj-johnson-dangelo-russell-conditional-first-round-pick-three-second-round-picks-and-second-round-pick-swap-in-six-team-trade",
+          "source_url": "https://www.hoopsrumors.com/2026/07/sorting-out-the-six-team-trade-involving-stewart-aldama-others.html",
           "verified": true,
           "confidence": "high"
         },
         {
-          "pick_id": "2029-R2-WAS",
+          "pick_id": "2029-R2-LAL",
           "from": "WAS",
           "protections": null,
-          "source_url": "https://www.nba.com/grizzlies/news/grizzlies-acquire-isaiah-stewart-aj-johnson-dangelo-russell-conditional-first-round-pick-three-second-round-picks-and-second-round-pick-swap-in-six-team-trade",
+          "source_url": "https://www.hoopsrumors.com/2026/07/sorting-out-the-six-team-trade-involving-stewart-aldama-others.html",
           "verified": true,
           "confidence": "high"
         },
@@ -92,8 +93,8 @@
           "from": "DAL",
           "protections": "top-20 protected; converts to a second if not conveyed",
           "source_url": "https://www.hoopsrumors.com/2026/07/sorting-out-the-six-team-trade-involving-stewart-aldama-others.html",
-          "verified": false,
-          "confidence": "medium"
+          "verified": true,
+          "confidence": "high"
         },
         {
           "pick_id": "2033-R2-WAS",
@@ -101,14 +102,15 @@
           "protections": null,
           "source_url": "https://www.nba.com/grizzlies/news/grizzlies-acquire-isaiah-stewart-aj-johnson-dangelo-russell-conditional-first-round-pick-three-second-round-picks-and-second-round-pick-swap-in-six-team-trade",
           "verified": true,
-          "confidence": "high"
+          "confidence": "medium"
         }
       ],
       "picks_out": [],
       "footnotes": [
         "Memphis sent three second-round picks to DET; per the owner these were Detroit's own seconds received on 2026 draft night for the #17->#21 swap-down and returned here for Isaiah Stewart, so they net to zero within the window and are deliberately not modelled as assets.",
         "Received a 2032 second-round pick swap right from WAS.",
-        "Memphis sent the draft rights to Tarik Biberovic (non-roster; not modelled)."
+        "Memphis sent the draft rights to Tarik Biberovic (non-roster; not modelled).",
+        "Pick ids corrected 2026-12-13: the 2029 seconds are Houston's (via DAL) and the Lakers' (via WAS), not DAL's and WAS's own. Salary Swish alone lists the 2033 2nd as MIL's; Hoops Rumors, RealGM and Fanspo say WAS's."
       ]
     },
     {
@@ -142,29 +144,29 @@
     {
       "date": "2026-06-23",
       "pick_no": 21,
-      "pick_id": "2026-R1-ORL",
+      "pick_id": "2026-R1-PHX",
       "player_id": 1643510,
       "player_name": "Karim Lopez",
       "signed": true,
-      "source_url": "https://www.nba.com/news/grizzlies-swap-first-round-picks-thunder-pistons",
+      "source_url": "https://www.salaryswish.com/draft/2026",
       "verified": true,
       "confidence": "high",
       "footnotes": [
-        "Acquired ORL 1st swapped down on draft night: to #17 with OKC, then #21 with DET, netting three DET second-round picks that were sent back to DET on 2026-07-08 for Isaiah Stewart (net zero; not modelled). Rookie scale contract signed 2026-07-29 (feed)."
+        "Collapsed draft-night chain: Memphis sent PHX #16 (Bennett Stirtz) to OKC for PHI #17 plus OKC's 2033 2nd and a 2030 2nd (most favorable of DEN/HOU/MIA), then sent #17 (Ebuka Okorie) to DET for MIN #21 plus three DET-held seconds that went back to DET on 2026-07-08. The OKC seconds are still held but not modelled (pick-only trades have no feed row). Rookie scale contract signed 2026-07-29 (feed)."
       ]
     },
     {
       "date": "2026-06-24",
       "pick_no": 32,
-      "pick_id": "2026-R2-MEM",
+      "pick_id": "2026-R2-IND",
       "player_id": 1643563,
       "player_name": "Richie Saunders",
       "signed": true,
-      "source_url": "https://www.si.com/nba/grizzlies/onsi/grizzlies-draft-richie-saunders-with-32nd-pick-in-2026-nba-draft-01kvy1a2a1v3",
+      "source_url": "https://www.nbcsports.com/nba/news/2026-nba-draft-complete-list-of-every-pick-from-round-1-and-round-2",
       "verified": true,
       "confidence": "high",
       "footnotes": [
-        "NBA person id 1643563 from the player-movement feed; signed a two-way contract 2026-11-07 (Signing-1157609)."
+        "Indiana's pick (via MIL, 2021), not Memphis's own. NBA person id 1643563 from the player-movement feed; signed a two-way contract 2026-11-07 (Signing-1157609)."
       ]
     }
   ],

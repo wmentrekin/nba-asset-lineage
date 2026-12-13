@@ -192,13 +192,13 @@ def test_pick_sort_key(export):
     assert picks["2027-R1-MEM"]["sort_key"] == [2027, 1, 0, "MEM"]
 
 
-def test_2027_picks_sort_mem_r1_then_lal_r1_then_mem_r2(export):
+def test_2031_picks_sort_mem_r1_then_phx_r1_then_mem_r2(export):
     keys = {
         a["id"]: a["sort_key"]
         for a in export["assets"]
-        if a["type"] == "pick" and a["sort_key"][0] == 2027
+        if a["type"] == "pick" and a["sort_key"][0] == 2031
     }
-    assert sorted(keys, key=keys.get) == ["2027-R1-MEM", "2027-R1-LAL", "2027-R2-MEM"]
+    assert sorted(keys, key=keys.get) == ["2031-R1-MEM", "2031-R1-PHX", "2031-R2-MEM"]
 
 
 HIDDEN_PLAYERS = {

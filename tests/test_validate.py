@@ -39,9 +39,9 @@ def test_current_data_has_no_errors_and_the_expected_warning_counts(
         by_code[finding.code] = by_code.get(finding.code, 0) + 1
     # W1: Trade-2025037, Trade-2026014 (above). W2: none (Saunders has his real person id).
     # W3: 10 unverified snapshot players. W5: three trades whose footnotes flag an uncurated
-    # asset (2025037, 2026006, 2026014). W6: six unverified snapshot picks (the 2nds with no
-    # source either way). W7: none (no camp cuts in the captured fixture).
-    assert by_code == {"W1": 2, "W3": 10, "W5": 3, "W6": 6}
+    # asset (2025037, 2026006, 2026014). W6: none (every snapshot pick was audited and
+    # verified). W7: none (no camp cuts in the captured fixture).
+    assert by_code == {"W1": 2, "W3": 10, "W5": 3}
 
 
 def test_report_groups_findings_by_level_with_counts(graph, snapshot_and_curated):
@@ -51,8 +51,8 @@ def test_report_groups_findings_by_level_with_counts(graph, snapshot_and_curated
     report = format_report(findings)
 
     assert "Errors (0):" in report
-    assert "Warnings (21):" in report
-    assert all(f"[{code}]" in report for code in ("W1", "W3", "W5", "W6"))
+    assert "Warnings (15):" in report
+    assert all(f"[{code}]" in report for code in ("W1", "W3", "W5"))
 
 
 def test_camp_cut_waivers_raise_w7_warnings_and_no_errors(

@@ -19,7 +19,7 @@ player asset carries a `tenure_start` (and, on a two-way conversion or a
 drafted rookie's signing, `tenure_tier_changes`) and each pick asset carries
 a `sort_key`, so the renderer can order strands without recomputing tenure.
 Pick `sort_key` is `[draft_year, round, own_first, original_team]` (`own_first` is 0
-for Memphis's own pick, 1 otherwise), so 2027 reads MEM R1, LAL R1, MEM R2. Teams
+for Memphis's own pick, 1 otherwise), so 2031 reads MEM R1, PHX R1, MEM R2. Teams
 may trade picks up to 7 drafts out, so the day after each draft in
 `curated_events.json`'s `drafts[]`, derive adds a `pick_horizon` node
 (`Horizon-<year+7>`) that brings Memphis's own R1 and R2 for that year in from `NEW`.
