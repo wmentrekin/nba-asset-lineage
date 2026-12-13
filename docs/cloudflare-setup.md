@@ -69,15 +69,3 @@ anyway, and `source_record` rows are re-creatable from the content-addressed blo
 GitHub disables scheduled workflows on public repos after 60 days without repository activity. The
 owner accepted this. To re-enable, use the Enable workflow button on the Actions tab or the link in
 GitHub's warning email.
-
-## 7. Supabase archive and decommission checklist
-
-Do this only after the migration PR is merged and the workflow has run green for at least two weeks.
-
-- [ ] Download the Supabase archive artifact and store it
-      somewhere durable.
-- [ ] Confirm at least 2 weeks of green scheduled runs and that `published/meta.json` is current.
-- [ ] Delete the Supabase project.
-- [ ] Remove the `DATABASE_URL` repo secret.
-- [ ] Disconnect the Supabase GitHub integration, or remove this repo from the Supabase GitHub App.
-- [ ] Drop "Supabase Preview" from required status checks in branch protection.
