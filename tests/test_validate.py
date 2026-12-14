@@ -38,10 +38,10 @@ def test_current_data_has_no_errors_and_the_expected_warning_counts(
     for finding in warnings:
         by_code[finding.code] = by_code.get(finding.code, 0) + 1
     # W1: Trade-2025037, Trade-2026014 (above). W2: none (Saunders has his real person id).
-    # W3: 10 unverified snapshot players. W5: three trades whose footnotes flag an uncurated
-    # asset (2025037, 2026006, 2026014). W6: none (every snapshot pick was audited and
-    # verified). W7: none (no camp cuts in the captured fixture).
-    assert by_code == {"W1": 2, "W3": 10, "W5": 3}
+    # W3 and W6: none (every 2024-25 snapshot player and pick is verified). W5: three trades
+    # whose footnotes flag an uncurated asset (2025037, 2026006, 2026014). W7: twelve
+    # camp-cut waivers whose camp signing is absent from the feed.
+    assert by_code == {"W1": 2, "W5": 3, "W7": 12}
 
 
 def test_report_groups_findings_by_level_with_counts(graph, snapshot_and_curated):
@@ -51,26 +51,22 @@ def test_report_groups_findings_by_level_with_counts(graph, snapshot_and_curated
     report = format_report(findings)
 
     assert "Errors (0):" in report
-    assert "Warnings (15):" in report
-    assert all(f"[{code}]" in report for code in ("W1", "W3", "W5"))
+    assert "Warnings (17):" in report
+    assert all(f"[{code}]" in report for code in ("W1", "W5", "W7"))
 
 
-def test_camp_cut_waivers_raise_w7_warnings_and_no_errors(
-    feed_payload_with_camp_cuts, resolvable_inputs
-):
-    snapshot, curated, corrections = resolvable_inputs
-    graph = build_graph(feed_payload_with_camp_cuts, snapshot, curated, corrections)
+def test_camp_cut_waivers_raise_w7_warnings_and_no_errors(graph, snapshot_and_curated):
+    snapshot, curated = snapshot_and_curated
 
     findings = validate_graph(graph, snapshot, curated)
 
     assert [f for f in findings if f.level == "error"] == []
     w7 = [f for f in findings if f.code == "W7"]
-    assert [f.message for f in w7] == [
-        "Waive-1154381: skipped waiver of Yuri Collins (1641879): not held by MEM "
-        "(camp signing absent from feed)",
+    assert len(w7) == 12
+    assert (
         "Waive-1154444: skipped waiver of Lawson Lovering (1643133): not held by MEM "
-        "(camp signing absent from feed)",
-    ]
+        "(camp signing absent from feed)"
+    ) in [f.message for f in w7]
     assert all(f.level == "warn" for f in w7)
 
 
@@ -100,7 +96,7 @@ def test_a_non_waiver_exit_of_an_unheld_player_is_still_an_e1_error(
     assert any(
         f.level == "error" and f.code == "E1" and "9100001" in f.message for f in findings
     )
-    assert not [f for f in findings if f.code == "W7"]
+    assert not [f for f in findings if f.code == "W7" and "9100001" in f.message]
 
 
 def test_a_planted_discontinuity_is_an_e1_error(graph, snapshot_and_curated):

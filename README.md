@@ -2,8 +2,8 @@
 
 ## What this is
 
-A Memphis Grizzlies asset-lineage graph. Scoped to the 2025-26 season only:
-opening night through today. Transactions are nodes; players and
+A Memphis Grizzlies asset-lineage graph. The window runs from 2024-25 opening
+night (2024-10-23) through today. Transactions are nodes; players and
 Memphis-owned future draft picks are strands running between them.
 
 ## How it works
@@ -19,7 +19,7 @@ player asset carries a `tenure_start` (and, on a two-way conversion or a
 drafted rookie's signing, `tenure_tier_changes`) and each pick asset carries
 a `sort_key`, so the renderer can order strands without recomputing tenure.
 Pick `sort_key` is `[draft_year, round, own_first, original_team]` (`own_first` is 0
-for Memphis's own pick, 1 otherwise), so 2031 reads MEM R1, PHX R1, MEM R2. Teams
+for Memphis's own pick, 1 otherwise), so 2031 reads MEM R1, PHX R1, MEM R2, DAL R2. Teams
 may trade picks up to 7 drafts out, so the day after each draft in
 `curated_events.json`'s `drafts[]`, derive adds a `pick_horizon` node
 (`Horizon-<year+7>`) that brings Memphis's own R1 and R2 for that year in from `NEW`.
@@ -134,18 +134,29 @@ byte-identical SVG.
 
 ## Data files
 
-- `data/opening_snapshot_2025_26.json` — curated opening-night roster plus
-  every Memphis-owned future draft pick, as of 2025-26 opening night.
+- `data/opening_snapshot_2024_25.json` — the baseline: curated opening-night
+  roster plus every Memphis-owned future draft pick, as of 2024-25 opening night.
+  Every row is verified against the cited sources.
+- `data/opening_snapshot_2025_26.json` — a checkpoint, not an input. `validate` E9
+  compares the derived Memphis holdings at the end of 2025-10-22 with it (players held
+  on anything but draft rights, with a matching contract type where the graph knows one,
+  and every pick), so a broken or uncurated chain between the two opening nights fails.
 - `data/curated_events.json` — curated truth the feed can't supply: trade
   `picks_in`/`picks_out` (the feed marks pick movement only as an
   unlabelled "draft consideration" leg, so pick truth is curated rather
-  than parsed), `draft_selections` (a pick strand ends and a player strand
+  than parsed), `pick_trades` (trades that moved only picks, so the feed has no
+  row for them, such as draft-night swaps: each becomes a `trade` node with id
+  `Deal-<date>-<n>`, which sorts before a same-day `Draft-` selection that uses
+  its pick), `draft_selections` (a pick strand ends and a player strand
   begins, `contract_type=draft_rights`, until a later signing re-signs it
   standard), and standalone `events` such as a contract void. A drafted
   player with no NBA person id yet (unsigned, so the feed has never named
   them) gets a deterministic synthetic negative id
   (`-(draft_year * 100 + pick_no)`); once the feed names them, set
-  `player_id` in the draft selection to the real id.
+  `player_id` in the draft selection to the real id. Swap rights and
+  conditional picks that may never convey (for example "the most favorable of
+  three teams' seconds") stay as footnotes, not strands; a conditional pick that
+  has resolved is modelled under the team whose pick it became.
 - `data/corrections.json` — declarative overrides for feed rows the parser
   can't handle on its own.
 

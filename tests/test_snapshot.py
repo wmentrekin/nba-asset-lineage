@@ -17,6 +17,7 @@ from lineage.snapshot import (
 from tests.conftest import DATA_DIR, MALFORMED_NON_MEMPHIS_ROW
 
 SNAPSHOT_PATH = DATA_DIR / "opening_snapshot_2025_26.json"
+BASELINE_PATH = DATA_DIR / "opening_snapshot_2024_25.json"
 
 
 def test_load_snapshot_reads_the_curated_file():
@@ -27,6 +28,18 @@ def test_load_snapshot_reads_the_curated_file():
     assert snapshot.as_of == dt.date(2025, 10, 22)
     assert len(snapshot.players) == 18
     assert len(snapshot.picks) == 15
+
+
+def test_baseline_snapshot_is_2024_25_opening_night():
+    snapshot = load_snapshot(BASELINE_PATH)
+
+    assert snapshot.season == "2024-25"
+    assert snapshot.as_of == dt.date(2024, 10, 23)
+    assert len(snapshot.players) == 17
+    assert sum(1 for player in snapshot.players if player.contract_type == "two_way") == 3
+    assert len(snapshot.picks) == 12
+    assert all(player.verified and player.person_id for player in snapshot.players)
+    assert all(pick.verified for pick in snapshot.picks)
 
 
 def test_mem_since_parses_as_a_date_with_its_note():
@@ -94,16 +107,16 @@ def test_resolve_person_ids_resolves_a_null_id_by_name_and_by_slug(feed_payload)
 
 def test_resolve_person_ids_fails_loudly_naming_the_player(feed_payload):
     # Built here rather than relying on data/opening_snapshot_2025_26.json having an
-    # unresolved row: Jaylen Wells never appears by name or slug in the captured fixture,
+    # unresolved row: Brandon Clarke never appears by name or slug in the captured fixture,
     # so nulling his person_id on a copy of the loaded snapshot reliably exercises this.
     snapshot = load_snapshot(SNAPSHOT_PATH).model_copy(deep=True)
-    wells = next(player for player in snapshot.players if player.name == "Jaylen Wells")
-    wells.person_id = None
+    clarke = next(player for player in snapshot.players if player.name == "Brandon Clarke")
+    clarke.person_id = None
 
     with pytest.raises(UnresolvedPlayerError) as excinfo:
         resolve_person_ids(snapshot, feed_rows(feed_payload))
 
-    assert "Jaylen Wells" in str(excinfo.value)
+    assert "Brandon Clarke" in str(excinfo.value)
     assert "opening_snapshot_2025_26.json" in str(excinfo.value)
 
 

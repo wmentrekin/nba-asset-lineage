@@ -44,7 +44,7 @@ def export(graph, snapshot):
 
 
 def test_window_spans_as_of_to_the_last_transaction(export):
-    assert export["window"] == {"start": "2025-10-22", "end": "2026-09-08"}
+    assert export["window"] == {"start": "2024-10-23", "end": "2026-12-07"}
 
 
 def test_nodes_are_ordered_by_date_then_id_and_carry_the_contract_fields(export):
@@ -53,7 +53,7 @@ def test_nodes_are_ordered_by_date_then_id_and_carry_the_contract_fields(export)
     assert order == sorted(order)
 
     baseline = nodes[0]
-    assert baseline["id"] == "OPENING-2025-26"
+    assert baseline["id"] == "OPENING-2024-25"
     assert set(baseline) == {
         "id", "date", "kind", "description", "counterparties", "note", "hidden",
     }
@@ -100,7 +100,7 @@ def test_strands_are_in_asset_order_and_match_the_timeline(export):
     landale = next(s for s in strands if s["asset_id"] == "1629111")
     assert landale["segments"] == [
         {
-            "from_node": "OPENING-2025-26",
+            "from_node": "Signing-1135875",
             "to_node": "Trade-2025022",
             "holder": "MEM",
             "contract_type": "standard",
@@ -192,13 +192,18 @@ def test_pick_sort_key(export):
     assert picks["2027-R1-MEM"]["sort_key"] == [2027, 1, 0, "MEM"]
 
 
-def test_2031_picks_sort_mem_r1_then_phx_r1_then_mem_r2(export):
+def test_2031_picks_sort_by_round_then_memphis_own_pick_first(export):
     keys = {
         a["id"]: a["sort_key"]
         for a in export["assets"]
         if a["type"] == "pick" and a["sort_key"][0] == 2031
     }
-    assert sorted(keys, key=keys.get) == ["2031-R1-MEM", "2031-R1-PHX", "2031-R2-MEM"]
+    assert sorted(keys, key=keys.get) == [
+        "2031-R1-MEM",
+        "2031-R1-PHX",
+        "2031-R2-MEM",
+        "2031-R2-DAL",
+    ]
 
 
 HIDDEN_PLAYERS = {

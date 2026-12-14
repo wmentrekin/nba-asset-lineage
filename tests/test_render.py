@@ -39,11 +39,12 @@ from lineage.render import (
 SVG_NS = "{http://www.w3.org/2000/svg}"
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-BASELINE = "OPENING-2025-26"
+BASELINE = "OPENING-2024-25"
 TRADE = "Trade-2025022"  # Feb 3: JJJ, Konchar, Williams and Landale out
 WAIVER = "Waive-1140530"  # Nov 16: PJ Hall's two-way waived...
 MASHACK_SIGNING = "Signing-1140528"  # ...and Jahmai Mashack's two-way signed the same day
 CONVERSION = "Signing-1146537"  # Mar 4: Prosper's two-way becomes a real contract
+PROSPER_TWO_WAY_SIGNING = "Signing-1136449"  # his summer 2025 two-way
 FIRST_DRAFT = "Draft-2026-06-23-2026-R1-MEM"
 LAST_DRAFT = "Draft-2026-06-24-2026-R2-IND"
 HIDDEN_PLAYER = "1629646"  # Charles Bassey: one 10-day contract, nothing else
@@ -54,8 +55,7 @@ PROSPER = "1641765"
 BOOZER = "1643409"
 KYLE_ANDERSON = "203937"
 MASHACK = "1642942"
-# The September fixture plus the Memphis rows from the November 2026 capture (Sep/Oct waivers,
-# camp cuts, Saunders' two-way) and Rayan Rupert's Philadelphia signing.
+# The captured feed itself (July 2024 to late November 2026): the same file the other tests use.
 NOVEMBER_FEED = pathlib.Path(__file__).parent / "fixtures" / "nba_player_movement_mem_2026_12.json"
 
 # Builds the fixture-derived graph.json's SVG and prints it to stdout, so it can be run as a
@@ -182,6 +182,8 @@ def _stack_at(root, bands, x, band):
     rows = []
     for group in root.findall(f'.//{SVG_NS}g[@class="strand"]'):
         points = _strand_points(root, group.get("data-asset-id"))
+        if not points:  # an asset MEM held for no time at all (a same-day pick)
+            continue
         low, high = _x_range(points)
         if not low - 0.01 <= x <= high + 0.01:
             continue
@@ -287,7 +289,11 @@ def test_every_drawn_segment_is_a_memphis_strand_tagged_with_its_contract_type(r
 
 
 def test_two_way_and_standard_strands_differ_in_shade_not_in_hue_or_weight(root):
-    two_way = _strand(root, "1642914").find(f'{SVG_NS}path[@class="segment"]')
+    two_way = next(
+        segment
+        for segment in _strand(root, "1642914").findall(f'{SVG_NS}path[@class="segment"]')
+        if segment.get("data-contract-type") == "two_way"
+    )
     standard = _strand(root, MORANT).find(f'{SVG_NS}path[@class="segment"]')
 
     assert two_way.get("data-contract-type") == "two_way"
@@ -456,7 +462,7 @@ def test_opening_night_roster_is_stacked_by_tenure_longest_serving_on_top(root, 
     assert [labels[asset_id] for asset_id in stacked] == [labels[a] for a in expected]
     assert labels[stacked[0]] == "Jaren Jackson Jr."
     assert _rank(bands, "roster", _y_at(_strand_points(root, JJJ), 101.0)) == 0
-    assert labels[stacked[-1]] == "Jock Landale"
+    assert labels[stacked[-1]] == "Scotty Pippen Jr."
 
 
 def test_the_two_way_band_holds_the_three_two_way_players_in_tenure_order(root, bands, export):
@@ -468,9 +474,9 @@ def test_the_two_way_band_holds_the_three_two_way_players_in_tenure_order(root, 
         labels[asset_id] for asset_id in _baseline_holdings(export, "two_way")
     ]
     assert set(labels[asset_id] for asset_id in stacked) == {
-        "Javon Small",
-        "PJ Hall",
-        "Olivier-Maxence Prosper",
+        "Jay Huff",
+        "Cam Spencer",
+        "Yuki Kawamura",
     }
 
 
@@ -502,7 +508,7 @@ def test_a_conversion_lifts_the_strand_out_of_the_two_way_band(root, bands):
         (segment.get("data-from-node"), segment.get("data-contract-type"))
         for segment in _strand(root, PROSPER).findall(f'{SVG_NS}path[@class="segment"]')
     ]
-    assert (BASELINE, "two_way") in types
+    assert (PROSPER_TWO_WAY_SIGNING, "two_way") in types
     assert (CONVERSION, "standard") in types
 
 
@@ -556,7 +562,12 @@ def test_the_2031_block_reserves_a_slot_per_pick_in_sort_key_order(root, bands):
     blocks = _pick_blocks(root)
     _, _, row_height = bands["pick"]
 
-    assert blocks[2031].get("data-slots").split() == ["2031-R1-MEM", "2031-R1-PHX", "2031-R2-MEM"]
+    assert blocks[2031].get("data-slots").split() == [
+        "2031-R1-MEM",
+        "2031-R1-PHX",
+        "2031-R2-MEM",
+        "2031-R2-DAL",
+    ]
 
     # Before the trade the PHX slot is already there, empty, between the two MEM picks.
     own_first = _strand_points(root, "2031-R1-MEM")
@@ -571,7 +582,8 @@ def test_the_2031_block_reserves_a_slot_per_pick_in_sort_key_order(root, bands):
 
 def test_a_traded_in_pick_fills_its_slot_and_nothing_else_in_its_year_moves(root):
     x = _node_x(root, TRADE)
-    block_shift = _block_offsets(_pick_blocks(root)[2031])[1][0]
+    # The block's first shift after the trade (an earlier one follows the 2025 draft).
+    block_shift = next(ox for ox, _ in _block_offsets(_pick_blocks(root)[2031]) if ox > x)
     phx = _strand_points(root, "2031-R1-PHX")
 
     # The arriving pick holds one y from its connector's end to its block's one shift.
@@ -581,8 +593,7 @@ def test_a_traded_in_pick_fills_its_slot_and_nothing_else_in_its_year_moves(root
     }
     for asset_id in ("2031-R1-MEM", "2031-R2-MEM"):
         points = _strand_points(root, asset_id)
-        assert _y_at(points, x - 5) == _y_at(points, x + 100)
-        assert _shift_start(points) == pytest.approx(block_shift)
+        assert _y_at(points, x - 5) == _y_at(points, x + 100) == _y_at(points, block_shift)
 
 
 def test_after_the_draft_the_2026_block_is_gone_and_every_block_below_moves_up_together(
@@ -594,9 +605,8 @@ def test_after_the_draft_the_2026_block_is_gone_and_every_block_below_moves_up_t
     assert float(blocks[2026].get("data-last-x")) == pytest.approx(draft_x)
 
     moves = {year: _block_offsets(blocks[year]) for year in range(2027, 2034)}
-    assert all(len(offsets) == 2 for offsets in moves.values())
-    shift_xs = {round(offsets[1][0], 2) for offsets in moves.values()}
-    deltas = {offsets[1][1] - offsets[0][1] for offsets in moves.values()}
+    shift_xs = {round(offsets[-1][0], 2) for offsets in moves.values()}
+    deltas = {offsets[-1][1] - offsets[-2][1] for offsets in moves.values()}
     # The blocks move up right after the last 2026 pick is used, not with a later roster shift.
     assert len(shift_xs) == 1 and shift_xs.pop() == pytest.approx(draft_x + SHIFT_GAP, abs=0.01)
     assert len(deltas) == 1 and deltas.pop() < 0
@@ -614,12 +624,18 @@ def test_after_the_draft_the_2026_block_is_gone_and_every_block_below_moves_up_t
 
 def test_the_2033_block_appears_at_its_horizon_below_2032(root, export):
     blocks = _pick_blocks(root)
-    horizon = next(node for node in export["nodes"] if node["kind"] == "pick_horizon")
+    horizon = next(node for node in export["nodes"] if node["id"] == "Horizon-2033")
     x = _date_x(export, horizon["date"])
 
-    assert float(blocks[2033].get("data-first-x")) == pytest.approx(x, abs=0.01)
+    # Memphis's own 2033 picks start at the horizon. The block itself opens two days earlier,
+    # with the 2033 OKC second that came in the draft-night deal before the horizon node.
     assert _x_range(_strand_points(root, "2033-R1-MEM"))[0] == pytest.approx(x, abs=0.01)
-    assert _block_offsets(blocks[2033])[0][1] > _block_offsets(blocks[2032])[0][1]
+    assert float(blocks[2033].get("data-first-x")) == pytest.approx(
+        _node_x(root, "Deal-2026-06-23-1"), abs=0.01
+    )
+    first_x, first_offset = _block_offsets(blocks[2033])[0]
+    offset_2032 = [o for ox, o in _block_offsets(blocks[2032]) if ox <= first_x + 0.01][-1]
+    assert first_offset > offset_2032
     # A horizon is not a transaction with two sides, so it gets no marker.
     assert horizon["id"] not in {
         group.get("data-node-id") for group in root.findall(f'.//{SVG_NS}g[@class="hub"]')
@@ -649,14 +665,14 @@ def test_hidden_players_and_their_nodes_are_not_drawn(root, export):
 
 def test_a_two_way_swap_closes_up_at_the_node_so_the_band_stays_three_rows(root, bands):
     # PJ Hall's waiver and Mashack's signing share one x; Prosper steps up into Hall's row right
-    # there, so Mashack enters the third row instead of a fourth.
+    # there, so Mashack crosses from his draft rights into the third row instead of a fourth.
     x = _node_x(root, WAIVER)
     assert _node_x(root, MASHACK_SIGNING) == pytest.approx(x)
     prosper = _strand_points(root, PROSPER)
     mashack = _strand_points(root, MASHACK)
 
     assert _shift_start(prosper) == pytest.approx(x, abs=0.01)
-    assert _rank(bands, "two_way", _y_at(mashack, x + 1)) == TWO_WAY_ROWS - 1
+    assert _rank(bands, "two_way", _y_at(mashack, x + TRANSITION + 1)) == TWO_WAY_ROWS - 1
 
 
 COMMAND = re.compile(r"([MLC])([^MLC]*)")
@@ -802,3 +818,11 @@ def test_a_dropped_label_gets_a_numbered_marker_and_a_matching_legend_entry(root
     entry = next(text for text in legend_texts if text.startswith(f"{first.get('data-number')}."))
     assert first.find(f"{SVG_NS}title").text in entry
     assert "→" in entry
+
+
+def test_a_pick_held_for_no_time_is_drawn_without_breaking_the_stack(root, bands, export):
+    # 2026-R1-PHI arrives and leaves Memphis on draft night, in two deals on the same date.
+    phi = _strand(root, "2026-R1-PHI")
+    assert phi.findall(f'{SVG_NS}path[@class="segment"]') == []
+    x = _node_x(root, "Deal-2026-06-23-2")
+    assert _stack_at(root, bands, x + TRANSITION + 1, "pick")
