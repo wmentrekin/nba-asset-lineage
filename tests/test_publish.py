@@ -12,6 +12,7 @@ from botocore.stub import ANY, Stubber
 
 from lineage import cli
 from lineage.blobstore import R2Store
+from lineage.derive import SNAPSHOT_FILE
 from lineage.derive import DeriveError
 from lineage.fetch import store_payload
 from lineage.publish import CACHE_CONTROL, GRAPH_KEY, META_KEY, SVG_KEY, publish
@@ -80,7 +81,7 @@ def test_meta_records_every_sha_and_the_generation_time(db, store, outputs, feed
     assert meta == {
         "feed_sha256": feed_in_db,
         "curated_sha256": {
-            "snapshot": hashlib.sha256((DATA_DIR / "opening_snapshot_2025_26.json").read_bytes()).hexdigest(),
+            "snapshot": hashlib.sha256((DATA_DIR / SNAPSHOT_FILE).read_bytes()).hexdigest(),
             "events": hashlib.sha256((DATA_DIR / "curated_events.json").read_bytes()).hexdigest(),
             "corrections": hashlib.sha256((DATA_DIR / "corrections.json").read_bytes()).hexdigest(),
         },

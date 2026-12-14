@@ -22,6 +22,19 @@ from lineage.parse import (
 WINDOW_START = dt.date(2025, 10, 22)
 
 EXPECTED_KINDS = {
+    "ContractConverted 1122251": "two_way_conversion",
+    "Signing 1119941": "signing",
+    "Signing 1119942": "signing",
+    "Signing 1120115": "two_way_signing",
+    "Signing 1120274": "two_way_signing",
+    "Signing 1120349": "signing",
+    "Signing 1121888": "signing",
+    "Signing 1123692": "signing",
+    "Signing 1123810": "two_way_signing",
+    "Signing 1127460": "two_way_signing",
+    "Signing 1129861": "ten_day",
+    "Signing 1130563": "ten_day",
+    "Signing 1131151": "signing",
     "Signing 1135682": "signing",
     "Signing 1135806": "two_way_signing",
     "Signing 1135851": "signing",
@@ -54,6 +67,12 @@ EXPECTED_KINDS = {
     "Signing 1153039": "signing",
     "Signing 1153118": "signing",
     "Signing 1153251": "signing",
+    "Signing 1154418": "two_way_signing",
+    "Signing 1157609": "two_way_signing",
+    "Signing 1158839": "ten_day",
+    "Trade 2024006": "trade",
+    "Trade 2024012": "trade",
+    "Trade 2024032": "trade",
     "Trade 2024042": "trade",
     "Trade 2025003": "trade",
     "Trade 2025022": "trade",
@@ -61,6 +80,16 @@ EXPECTED_KINDS = {
     "Trade 2025063": "trade",
     "Trade 2026006": "trade",
     "Trade 2026014": "trade",
+    "Waive 1120278": "waiver",
+    "Waive 1120561": "waiver",
+    "Waive 1120870": "waiver",
+    "Waive 1122097": "waiver",
+    "Waive 1122308": "waiver",
+    "Waive 1122309": "waiver",
+    "Waive 1122310": "waiver",
+    "Waive 1122311": "waiver",
+    "Waive 1127476": "waiver",
+    "Waive 1129873": "waiver",
     "Waive 1135841": "waiver",
     "Waive 1135916": "waiver",
     "Waive 1137300": "waiver",
@@ -74,6 +103,17 @@ EXPECTED_KINDS = {
     "Waive 1144932": "waiver",
     "Waive 1146134": "waiver",
     "Waive 1153232": "waiver",
+    "Waive 1154333": "waiver",
+    "Waive 1154381": "waiver",
+    "Waive 1154382": "waiver",
+    "Waive 1154383": "waiver",
+    "Waive 1154384": "waiver",
+    "Waive 1154444": "waiver",
+    "Waive 1154703": "waiver",
+    "Waive 1155524": "waiver",
+    "Waive 1155844": "waiver",
+    "Waive 1155845": "waiver",
+    "Waive 1157626": "waiver",
 }
 
 
@@ -86,7 +126,7 @@ def all_groups(feed_payload):
 
 
 def test_fixture_has_the_captured_row_count(feed_payload):
-    assert len(feed_rows(feed_payload)) == 86
+    assert len(feed_rows(feed_payload)) == 290
 
 
 def test_classify_every_fixture_group(all_groups):
@@ -199,7 +239,7 @@ def test_contract_type_raises_on_unknown_phrasing():
 
 def test_every_fixture_description_yields_a_name_matching_its_slug(feed_payload):
     itemized = [row for row in feed_rows(feed_payload) if row.player_id > 0]
-    assert len(itemized) == 75
+    assert len(itemized) == 274
     for row in itemized:
         name = player_name_from_description(row.description)
         assert name

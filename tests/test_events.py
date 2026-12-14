@@ -7,6 +7,8 @@ import pytest
 from lineage.events import (
     CuratedEventsError,
     DraftSelection,
+    PickTradeEntry,
+    check_pick_trade_id,
     draft_transaction_id,
     load_curated_events,
     parse_pick_id,
@@ -22,13 +24,16 @@ def test_load_curated_events_reads_the_curated_file():
     curated = load_curated_events(CURATED_EVENTS_PATH)
 
     assert [trade.group_key for trade in curated.trades] == [
+        "Trade 2024032",
+        "Trade 2024042",
+        "Trade 2025003",
         "Trade 2025022",
         "Trade 2025037",
         "Trade 2025063",
         "Trade 2026006",
         "Trade 2026014",
     ]
-    assert len(curated.draft_selections) == 3
+    assert len(curated.draft_selections) == 6
     assert len(curated.events) == 1
     assert curated.events[0].kind == "contract_void"
 
@@ -139,7 +144,46 @@ def test_curated_drafts_are_loaded_and_extra_keys_are_forbidden():
 
     curated = load_curated_events("data/curated_events.json")
     assert [(d.year, d.round1_date.isoformat(), d.round2_date.isoformat()) for d in curated.drafts] == [
-        (2026, "2026-06-23", "2026-06-24")
+        (2025, "2025-06-25", "2025-06-26"),
+        (2026, "2026-06-23", "2026-06-24"),
     ]
     with pytest.raises(Exception):
         DraftEntry.model_validate({"year": 2026, "round1_date": "2026-06-23", "round2_date": "2026-06-24", "bogus": 1})
+
+
+def test_curated_pick_trades_are_ordered_draft_night_deals():
+    curated = load_curated_events(CURATED_EVENTS_PATH)
+
+    assert [deal.id for deal in curated.pick_trades] == [
+        "Deal-2025-06-25-1",
+        "Deal-2025-06-26-1",
+        "Deal-2026-06-23-1",
+        "Deal-2026-06-23-2",
+    ]
+    for deal in curated.pick_trades:
+        check_pick_trade_id(deal)
+
+
+def test_pick_trade_id_must_carry_its_own_date_and_a_sequence_number():
+    deal = PickTradeEntry.model_validate(
+        {"id": "Deal-2026-06-23-1", "date": "2026-06-24", "counterparty": "OKC"}
+    )
+    with pytest.raises(CuratedEventsError, match="Deal-2026-06-24-<n>"):
+        check_pick_trade_id(deal)
+
+    deal = PickTradeEntry.model_validate(
+        {"id": "Trade-OKC", "date": "2026-06-23", "counterparty": "OKC"}
+    )
+    with pytest.raises(CuratedEventsError):
+        check_pick_trade_id(deal)
+
+
+def test_a_deal_sorts_before_a_same_day_draft_selection():
+    selection = DraftSelection(
+        date=dt.date(2026, 6, 23),
+        pick_no=21,
+        pick_id="2026-R1-MIN",
+        player_name="Karim Lopez",
+    )
+
+    assert "Deal-2026-06-23-9" < draft_transaction_id(selection)

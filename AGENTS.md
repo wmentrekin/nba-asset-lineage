@@ -7,20 +7,21 @@ before starting substantial work; invoke it with `/work`.
 
 ## Purpose
 
-This repository builds a simple, working, one-season Memphis Grizzlies asset-lineage pipeline:
-opening night 2025-26 through today. The prior multi-season, multi-table implementation was
+This repository builds a simple, working Memphis Grizzlies asset-lineage pipeline: opening
+night 2024-25 through today. The prior multi-season, multi-table implementation was
 deleted in a reset (it remains in git history on `main`). Complexity gets added later, only once
 this smaller scope is proven correct.
 
 ## Scope rules
 
 - Memphis only.
-- Window: 2025-26 opening night through the most recent load date.
+- Window: 2024-25 opening night (2024-10-23) through the most recent load date. The
+  2025-26 opening-night snapshot is a checkpoint that `validate` (E9) checks the graph against.
 - Node kinds: trade, signing, waiver/release, two-way signing, two-way conversion, ten-day or
   Exhibit-10 signing, draft selection, plus the virtual `baseline` opening-night node.
 - Assets (strands): players and Memphis-owned future draft picks.
-- Not in scope: G League moves, swap rights/cash/trade exceptions as strands, multi-season
-  history, any frontend.
+- Not in scope: G League moves, swap rights/cash/trade exceptions as strands, history before
+  2024-25 opening night, any frontend.
 
 ## Architecture
 

@@ -20,6 +20,7 @@ from lineage.corrections import (
 )
 from lineage.parse import (
     CONTRACT_TEN_DAY,
+    KIND_TRADE,
     DRAFT_POOL,
     FREE_AGENCY,
     KIND_WAIVER,
@@ -38,6 +39,9 @@ from lineage.events import (
     UNCURATED_NOTE,
     CuratedEvents,
     CuratedEventsError,
+    PickIn,
+    PickOut,
+    check_pick_trade_id,
     draft_transaction_id,
     expiry_transaction_id,
     horizon_transaction_id,
@@ -92,8 +96,14 @@ SOURCE_KEY_FEED = "feed"
 SOURCE_KEY_SNAPSHOT = "snapshot"
 SOURCE_KEY_EVENTS = "events"
 
+# The baseline: the window opens at this snapshot's as_of.
+SNAPSHOT_FILE = "opening_snapshot_2024_25.json"
+# Later audited opening nights. validate checks the derived holdings against each (E9), so a
+# broken trade chain between the baseline and a checkpoint fails loudly.
+CHECKPOINT_FILES = ("opening_snapshot_2025_26.json",)
+
 CURATED_SOURCES: dict[str, tuple[str, str]] = {
-    SOURCE_KEY_SNAPSHOT: (SOURCE_SNAPSHOT, "opening_snapshot_2025_26.json"),
+    SOURCE_KEY_SNAPSHOT: (SOURCE_SNAPSHOT, SNAPSHOT_FILE),
     SOURCE_KEY_EVENTS: (SOURCE_EVENTS, "curated_events.json"),
     "corrections": (SOURCE_CORRECTIONS, "corrections.json"),
 }
@@ -195,6 +205,7 @@ def build_graph(
         group_to_transaction(group) for group in memphis_groups(rows, snapshot.as_of)
     ]
     _attach_curated_trades(transactions, curated, notes)
+    transactions += _pick_trade_transactions(curated)
     transactions += _draft_selection_transactions(curated, notes)
     transactions += _event_transactions(curated)
     transactions += _curated_expiry_transactions(curated)
@@ -298,6 +309,65 @@ def _footnote_text(footnotes: list[str]) -> str:
     return "; ".join(footnotes)
 
 
+def _pick_movements(picks_in: list[PickIn], picks_out: list[PickOut]) -> list[MovementSpec]:
+    """Curated picks in (X -> MEM) and out (MEM -> X), each id checked for shape."""
+    moves: list[MovementSpec] = []
+    for pick_in in picks_in:
+        parse_pick_id(pick_in.pick_id)
+        moves.append(
+            MovementSpec(
+                asset_type="pick",
+                asset_id=pick_in.pick_id,
+                from_holder=pick_in.from_holder,
+                to_holder=MEM,
+                note=pick_in.source_url,
+            )
+        )
+    for pick_out in picks_out:
+        parse_pick_id(pick_out.pick_id)
+        moves.append(
+            MovementSpec(
+                asset_type="pick",
+                asset_id=pick_out.pick_id,
+                from_holder=MEM,
+                to_holder=pick_out.to_holder,
+                note=pick_out.source_url,
+            )
+        )
+    return moves
+
+
+def _pick_trade_transactions(curated: CuratedEvents) -> list[Transaction]:
+    """Turn curated pick-only trades (no feed row) into `trade` nodes with no group key."""
+    transactions: list[Transaction] = []
+    for entry in curated.pick_trades:
+        check_pick_trade_id(entry)
+        moves = _pick_movements(entry.picks_in, entry.picks_out)
+        if not moves:
+            raise CuratedEventsError(f"pick trade {entry.id} moves no picks")
+        counterparties = sorted(
+            {pick.from_holder for pick in entry.picks_in}
+            | {pick.to_holder for pick in entry.picks_out}
+        )
+        received = ", ".join(pick.pick_id for pick in entry.picks_in) or "nothing"
+        sent = ", ".join(pick.pick_id for pick in entry.picks_out) or "nothing"
+        transaction = Transaction(
+            id=entry.id,
+            occurred_on=entry.date,
+            kind=KIND_TRADE,
+            description=(
+                f"Pick-only trade with {entry.counterparty}: received {received}; sent {sent}."
+            ),
+            group_key=None,
+            counterparties=counterparties,
+            source_key=SOURCE_KEY_EVENTS,
+            note=f"footnotes: {_footnote_text(entry.footnotes)}" if entry.footnotes else None,
+        )
+        transaction.movements.extend(moves)
+        transactions.append(transaction)
+    return transactions
+
+
 def _attach_curated_trades(
     transactions: list[Transaction], curated: CuratedEvents, notes: list[str]
 ) -> None:
@@ -322,29 +392,7 @@ def _attach_curated_trades(
                 "in-window Memphis transaction"
             )
 
-        pick_moves: list[MovementSpec] = []
-        for pick_in in trade.picks_in:
-            parse_pick_id(pick_in.pick_id)
-            pick_moves.append(
-                MovementSpec(
-                    asset_type="pick",
-                    asset_id=pick_in.pick_id,
-                    from_holder=pick_in.from_holder,
-                    to_holder=MEM,
-                    note=pick_in.source_url,
-                )
-            )
-        for pick_out in trade.picks_out:
-            parse_pick_id(pick_out.pick_id)
-            pick_moves.append(
-                MovementSpec(
-                    asset_type="pick",
-                    asset_id=pick_out.pick_id,
-                    from_holder=MEM,
-                    to_holder=pick_out.to_holder,
-                    note=pick_out.source_url,
-                )
-            )
+        pick_moves = _pick_movements(trade.picks_in, trade.picks_out)
 
         has_markers = bool(transaction.draft_considerations)
         has_footnotes = bool(trade.footnotes)
@@ -824,7 +872,7 @@ def _pick_rows(
         )
 
     protections: dict[str, str | None] = {}
-    for trade in curated.trades:
+    for trade in [*curated.trades, *curated.pick_trades]:
         for pick_in in trade.picks_in:
             protections[pick_in.pick_id] = pick_in.protections
         for pick_out in trade.picks_out:
@@ -977,10 +1025,15 @@ def select_feed_payload(db, store) -> tuple[int, dict[str, Any]]:
 def load_inputs(data_dir: Path) -> tuple[Snapshot, CuratedEvents, Corrections]:
     """Read the three curated data files."""
     return (
-        load_snapshot(data_dir / "opening_snapshot_2025_26.json"),
+        load_snapshot(data_dir / SNAPSHOT_FILE),
         load_curated_events(data_dir / "curated_events.json"),
         load_corrections(data_dir / "corrections.json"),
     )
+
+
+def load_checkpoints(data_dir: Path) -> list[Snapshot]:
+    """Read the audited later opening-night snapshots, oldest first."""
+    return [load_snapshot(data_dir / name) for name in CHECKPOINT_FILES]
 
 
 def print_counts(graph: DerivedGraph) -> None:

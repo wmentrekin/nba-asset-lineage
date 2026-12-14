@@ -122,6 +122,6 @@ def resolve_person_ids(snapshot: Snapshot, rows: list[FeedRow]) -> dict[str, int
         raise UnresolvedPlayerError(
             "opening snapshot has person_id null and no exact feed match for: "
             + ", ".join(sorted(unresolved))
-            + ". Fill person_id in data/opening_snapshot_2025_26.json."
+            + f". Fill person_id in data/opening_snapshot_{snapshot.season.replace('-', '_')}.json."
         )
     return resolved

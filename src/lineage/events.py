@@ -15,6 +15,10 @@ from lineage.teams import require_tricode
 
 PICK_ID_RE = re.compile(r"^(\d{4})-R([12])-([A-Z]{3})$")
 
+# A pick-only trade id: `Deal-{date}-{n}`. "Deal" sorts before "Draft", so a same-day deal
+# always precedes the selection that uses its pick; `n` orders two deals on one day.
+PICK_TRADE_ID_RE = re.compile(r"^Deal-(\d{4}-\d{2}-\d{2})-(\d+)$")
+
 UNCURATED_NOTE = "draft consideration: picks not yet curated"
 
 Confidence = Literal["high", "medium", "low"]
@@ -54,6 +58,25 @@ class TradeEntry(BaseModel):
     counterparty: str
     verified: bool = False
     confidence: Confidence = "low"
+    picks_in: list[PickIn] = Field(default_factory=list)
+    picks_out: list[PickOut] = Field(default_factory=list)
+    footnotes: list[str] = Field(default_factory=list)
+
+
+class PickTradeEntry(BaseModel):
+    """A trade that moved only picks (or unmodelled rights), so the feed has no row for it.
+
+    Typical case: a draft-night pick swap. It becomes a `trade` node with no group key.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    date: dt.date
+    counterparty: str
+    verified: bool = False
+    confidence: Confidence = "low"
+    source_url: str | None = None
     picks_in: list[PickIn] = Field(default_factory=list)
     picks_out: list[PickOut] = Field(default_factory=list)
     footnotes: list[str] = Field(default_factory=list)
@@ -123,6 +146,7 @@ class CuratedEvents(BaseModel):
     comment: str | None = Field(default=None, alias="$comment")
     pick_row_shape: dict[str, Any] | None = None
     trades: list[TradeEntry] = Field(default_factory=list)
+    pick_trades: list[PickTradeEntry] = Field(default_factory=list)
     draft_selections: list[DraftSelection] = Field(default_factory=list)
     events: list[EventEntry] = Field(default_factory=list)
     contract_expirations: list[ExpirationEntry] = Field(default_factory=list)
@@ -141,6 +165,15 @@ def parse_pick_id(pick_id: str) -> tuple[int, int, str]:
         raise CuratedEventsError(f"malformed pick id: {pick_id!r}")
     draft_year, round_, original_team = match.groups()
     return int(draft_year), int(round_), require_tricode(original_team)
+
+
+def check_pick_trade_id(entry: PickTradeEntry) -> None:
+    """Raise unless `entry.id` is `Deal-{entry.date}-{n}`."""
+    match = PICK_TRADE_ID_RE.match(entry.id)
+    if match is None or match.group(1) != entry.date.isoformat():
+        raise CuratedEventsError(
+            f"pick trade id {entry.id!r} must be 'Deal-{entry.date.isoformat()}-<n>'"
+        )
 
 
 def draft_transaction_id(selection: DraftSelection) -> str:
