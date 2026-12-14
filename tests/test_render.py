@@ -56,7 +56,7 @@ KYLE_ANDERSON = "203937"
 MASHACK = "1642942"
 # The September fixture plus the Memphis rows from the November 2026 capture (Sep/Oct waivers,
 # camp cuts, Saunders' two-way) and Rayan Rupert's Philadelphia signing.
-NOVEMBER_FEED = pathlib.Path(__file__).parent / "fixtures" / "nba_player_movement_mem_2026_11.json"
+NOVEMBER_FEED = pathlib.Path(__file__).parent / "fixtures" / "nba_player_movement_mem_2026_12.json"
 
 # Builds the fixture-derived graph.json's SVG and prints it to stdout, so it can be run as a
 # separate process per PYTHONHASHSEED value.
@@ -67,7 +67,7 @@ from lineage.export import build_export
 from lineage.render import render_svg
 
 snapshot, pick_events, corrections = load_inputs(pathlib.Path("data"))
-feed = json.load(open("tests/fixtures/nba_player_movement_mem_2025_26.json"))
+feed = json.load(open("tests/fixtures/nba_player_movement_mem_2026_12.json"))
 graph = build_graph(feed, snapshot, pick_events, corrections)
 sys.stdout.write(render_svg(build_export(graph, snapshot)))
 """

@@ -413,6 +413,10 @@ class _Stack:
         bottom = max((rows for _, rows in self.rows[band]), default=-1.0)
         self.holes[band] = [hole for hole in self.holes[band] if hole[0] < bottom]
 
+    def holds(self, tenure: Tenure, band: str) -> bool:
+        """True when `tenure` currently has a row in `band`."""
+        return any(entry is tenure for entry, _ in self.rows[band])
+
     def remove(self, tenure: Tenure, band: str, x: float) -> bool:
         """Take `tenure` out of `band` at `x`; True when that leaves something to close."""
         row = next(rows for entry, rows in self.rows[band] if entry is tenure)
@@ -566,11 +570,16 @@ def _walk_ranks(
         run_shifts(x)
 
         opened: list[str] = []
+        # A tenure that both starts and ends today (a pick received and traded on or used the
+        # same draft night) is not in the stack yet: it leaves after today's arrivals.
+        leaving_later: list[tuple[Tenure, str]] = []
         for node in same_day:
             leaving = [(tenure, band_of[id(tenure)]) for tenure in departures.get(node["id"], [])]
             leaving += [(tenure, from_band) for tenure, from_band, _ in moves.get(node["id"], [])]
             for tenure, band in leaving:
-                if stack.remove(tenure, band, x) and band not in opened:
+                if not stack.holds(tenure, band):
+                    leaving_later.append((tenure, band))
+                elif stack.remove(tenure, band, x) and band not in opened:
                     opened.append(band)
         for node in same_day:
             for tenure in restarts.get(node["id"], []):
@@ -586,6 +595,9 @@ def _walk_ranks(
                 band_of[id(tenure)] = band
         for band in BANDS:
             stack.add(incoming[band], band, x)
+        for tenure, band in leaving_later:
+            if stack.remove(tenure, band, x) and band not in opened:
+                opened.append(band)
         for band in BANDS:
             if band in opened:
                 scheduled.append((x + SHIFT_GAP, band, x))

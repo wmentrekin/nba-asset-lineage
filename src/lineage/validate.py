@@ -25,6 +25,7 @@ from lineage.derive import (
     HOLDER_NEW,
     DerivedGraph,
     build_graph,
+    load_checkpoints,
     load_inputs,
     select_feed_payload,
 )
@@ -82,7 +83,7 @@ class Finding:
 
 def load_graph_for_validation(
     feed_fixture: str | None, data_dir: pathlib.Path
-) -> tuple[DerivedGraph, Snapshot, CuratedEvents]:
+) -> tuple[DerivedGraph, Snapshot, CuratedEvents, list[Snapshot]]:
     """Build the graph to validate, offline from a fixture or from the DB inputs.
 
     Reuses derive's own input-loading helpers (`load_inputs`, `select_feed_payload`,
@@ -95,11 +96,14 @@ def load_graph_for_validation(
         with connect() as db:
             _, feed_payload = select_feed_payload(db, open_blobstore())
     graph = build_graph(feed_payload, snapshot, curated, corrections)
-    return graph, snapshot, curated
+    return graph, snapshot, curated, load_checkpoints(data_dir)
 
 
 def validate_graph(
-    graph: DerivedGraph, snapshot: Snapshot, curated: CuratedEvents
+    graph: DerivedGraph,
+    snapshot: Snapshot,
+    curated: CuratedEvents,
+    checkpoints: list[Snapshot] | tuple[Snapshot, ...] = (),
 ) -> list[Finding]:
     """Run every check and return all findings, errors before warnings."""
     findings: list[Finding] = []
@@ -110,6 +114,7 @@ def validate_graph(
     findings += _check_draft_selection_movements(graph)  # E5
     findings += _check_ten_day_expiry(graph)  # E6
     findings += _check_two_way_cap(graph)  # E8
+    findings += _check_checkpoints(graph, checkpoints)  # E9
     findings += _check_uncurated_draft_considerations(graph)  # W1
     findings += _check_null_player_id_draft_selections(curated)  # W2
     findings += _check_unverified_snapshot_players(snapshot)  # W3
@@ -361,6 +366,102 @@ def _check_two_way_cap(graph: DerivedGraph) -> list[Finding]:
     return findings
 
 
+def _check_checkpoints(
+    graph: DerivedGraph, checkpoints: list[Snapshot] | tuple[Snapshot, ...]
+) -> list[Finding]:
+    """E9: on each checkpoint's as_of, the derived Memphis holdings match the audited snapshot.
+
+    State is end of day on as_of: every asset's last movement on or before that date. Players
+    count when held on anything but draft rights, and a known contract type must match; picks count when held. Every missing, extra or mismatched asset is an error,
+    because it means a chain between the baseline and the checkpoint is broken or uncurated.
+    A player's contract type carries forward until he leaves Memphis; a trade arrival has none.
+    """
+    names = {str(player.id): player.full_name for player in graph.players}
+    ids_by_name = {player.full_name: str(player.id) for player in graph.players}
+    findings: list[Finding] = []
+    for checkpoint in checkpoints:
+        label = f"checkpoint {checkpoint.season} ({checkpoint.as_of.isoformat()})"
+        state: dict[tuple[str, str], tuple[str, str | None]] = {}
+        for asset_key, movements in by_asset(graph.movements).items():
+            contract: str | None = None
+            holder: str | None = None
+            for movement in movements:
+                if movement.occurred_on > checkpoint.as_of:
+                    break
+                if movement.from_holder != MEM:
+                    contract = None  # a new arrival: its contract comes with this movement
+                holder = movement.to_holder
+                contract = movement.contract_type or contract
+            if holder is not None:
+                state[asset_key] = (holder, contract)
+
+        # A trade carries no contract type, so a player traded in counts as on the roster
+        # with an unknown (None) contract, which matches whatever the snapshot says.
+        derived_players = {
+            asset_id: contract
+            for (asset_type, asset_id), (holder, contract) in state.items()
+            if asset_type == "player" and holder == MEM and contract != CONTRACT_DRAFT_RIGHTS
+        }
+        expected_players: dict[str, str] = {}
+        for player in checkpoint.players:
+            asset_id = (
+                str(player.person_id)
+                if player.person_id is not None
+                else ids_by_name.get(player.name)
+            )
+            if asset_id is None:
+                findings.append(
+                    Finding(LEVEL_ERROR, "E9", f"{label}: {player.name!r} has no person id")
+                )
+                continue
+            expected_players[asset_id] = player.contract_type
+
+        for asset_id in sorted(set(expected_players) | set(derived_players), key=int):
+            name = names.get(asset_id, asset_id)
+            expected = expected_players.get(asset_id)
+            derived = derived_players.get(asset_id)
+            if expected is None:
+                problem = f"derived on the roster ({derived}) but not in the snapshot"
+            elif asset_id not in derived_players:
+                holder = state.get(("player", asset_id), ("never held", None))
+                problem = (
+                    f"in the snapshot ({expected}) but derived at "
+                    f"{holder[0]} ({holder[1]})"
+                )
+            elif derived is not None and expected != derived:
+                problem = f"snapshot says {expected}, derived {derived}"
+            else:
+                continue
+            findings.append(
+                Finding(LEVEL_ERROR, "E9", f"{label}: player {name} ({asset_id}) {problem}")
+            )
+
+        derived_picks = {
+            asset_id
+            for (asset_type, asset_id), (holder, _) in state.items()
+            if asset_type == "pick" and holder == MEM
+        }
+        expected_picks = {pick.pick_id for pick in checkpoint.picks}
+        for pick_id in sorted(expected_picks - derived_picks):
+            holder = state.get(("pick", pick_id), ("never held", None))[0]
+            findings.append(
+                Finding(
+                    LEVEL_ERROR,
+                    "E9",
+                    f"{label}: pick {pick_id} in the snapshot but derived at {holder}",
+                )
+            )
+        for pick_id in sorted(derived_picks - expected_picks):
+            findings.append(
+                Finding(
+                    LEVEL_ERROR,
+                    "E9",
+                    f"{label}: pick {pick_id} derived at MEM but not in the snapshot",
+                )
+            )
+    return findings
+
+
 def _check_uncurated_draft_considerations(graph: DerivedGraph) -> list[Finding]:
     """W1: a trade with feed draft-consideration markers but no curated pick movements.
 
@@ -407,15 +508,13 @@ def _check_unverified_snapshot_players(snapshot: Snapshot) -> list[Finding]:
 def _check_uncurated_trade_footnotes(curated: CuratedEvents) -> list[Finding]:
     """W5: a trade footnote flags an asset that is not (yet) modelled - a soft reminder."""
     markers = ("not modelled", "unverified", "years not found")
+    entries = [(trade.group_key, trade.footnotes) for trade in curated.trades]
+    entries += [(deal.id, deal.footnotes) for deal in curated.pick_trades]
     findings: list[Finding] = []
-    for trade in curated.trades:
-        if any(marker in footnote.lower() for footnote in trade.footnotes for marker in markers):
+    for key, footnotes in entries:
+        if any(marker in footnote.lower() for footnote in footnotes for marker in markers):
             findings.append(
-                Finding(
-                    LEVEL_WARN,
-                    "W5",
-                    f"{trade.group_key}: footnote flags an uncurated asset",
-                )
+                Finding(LEVEL_WARN, "W5", f"{key}: footnote flags an uncurated asset")
             )
     return findings
 
@@ -461,8 +560,8 @@ def format_report(findings: list[Finding]) -> str:
 
 def run_validate(feed_fixture: str | None, data_dir: pathlib.Path, strict: bool) -> int:
     """Build, validate and print a report; return the process exit code."""
-    graph, snapshot, curated = load_graph_for_validation(feed_fixture, data_dir)
-    findings = validate_graph(graph, snapshot, curated)
+    graph, snapshot, curated, checkpoints = load_graph_for_validation(feed_fixture, data_dir)
+    findings = validate_graph(graph, snapshot, curated, checkpoints)
     print(format_report(findings))
 
     has_errors = any(f.level == LEVEL_ERROR for f in findings)

@@ -1,5 +1,5 @@
 {
-  "$comment": "Curated truth the NBA player-movement feed cannot supply. trades[] are keyed by the feed GroupSort: picks_in/picks_out become pick movements at that transaction; footnotes are recorded on the node but never become assets (swap rights, unknown-year picks, draft rights of non-roster players). draft_selections[] create a node where a pick strand ends (MEM->USED) and a player strand begins (DRAFT->MEM, contract_type draft_rights). events[] are curated roster transactions absent from the feed. contract_expirations[] are contracts that ran out without a feed row (player_id, player_name, date, source_url, verified, confidence, footnotes); each becomes an expiry node MEM->FA and wins over the automatic signed-elsewhere rule for the same player and year. Every row carries verified and confidence; unknown facts stay footnotes.",
+  "$comment": "Curated truth the NBA player-movement feed cannot supply. trades[] are keyed by the feed GroupSort: picks_in/picks_out become pick movements at that transaction; footnotes are recorded on the node but never become assets (swap rights, unknown-year picks, draft rights of non-roster players). pick_trades[] are trades that moved only picks, so the feed has no row (draft-night swaps): each becomes a trade node with id Deal-{date}-{n}, which sorts before a same-day draft selection; n orders two deals on one day. draft_selections[] create a node where a pick strand ends (MEM->USED) and a player strand begins (DRAFT->MEM, contract_type draft_rights). events[] are curated roster transactions absent from the feed. contract_expirations[] are contracts that ran out without a feed row (player_id, player_name, date, source_url, verified, confidence, footnotes); each becomes an expiry node MEM->FA and wins over the automatic signed-elsewhere rule for the same player and year. Every row carries verified and confidence; unknown facts stay footnotes.",
   "pick_row_shape": {
     "pick_id": "{draft_year}-R{round}-{original_team}",
     "from": "team code (picks_in)",
@@ -10,6 +10,110 @@
     "confidence": "high|medium|low"
   },
   "trades": [
+    {
+      "group_key": "Trade 2024032",
+      "date": "2025-02-06",
+      "counterparty": "WAS/SAC",
+      "verified": true,
+      "confidence": "high",
+      "picks_in": [
+        {
+          "pick_id": "2025-R2-GSW",
+          "from": "WAS",
+          "protections": "less favorable of GSW and WAS 2025 2nds (resolved to Golden State's, #48)",
+          "source_url": "https://www.hoopsrumors.com/2024/08/traded-second-round-picks-for-2025-nba-draft.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2028-R2-SAC",
+          "from": "SAC",
+          "protections": null,
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [
+        {
+          "pick_id": "2025-R1-MEM",
+          "to": "WAS",
+          "protections": "top-14 protected (conveyed at #18)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "footnotes": [
+        "Marcus Smart to WAS and Jake LaRavia to SAC; Memphis received Marvin Bagley III and Johnny Davis from WAS."
+      ]
+    },
+    {
+      "group_key": "Trade 2024042",
+      "date": "2025-06-15",
+      "counterparty": "ORL",
+      "verified": true,
+      "confidence": "high",
+      "picks_in": [
+        {
+          "pick_id": "2025-R1-ORL",
+          "from": "ORL",
+          "protections": "unprotected (#16)",
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2026-R1-PHX",
+          "from": "ORL",
+          "protections": null,
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2028-R1-ORL",
+          "from": "ORL",
+          "protections": "unprotected",
+          "source_url": "https://www.espn.com/nba/story/_/id/45517668/sources-grizzlies-trade-desmond-bane-magic-blockbuster-deal",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2030-R1-ORL",
+          "from": "ORL",
+          "protections": "unprotected",
+          "source_url": "https://www.espn.com/nba/story/_/id/45517668/sources-grizzlies-trade-desmond-bane-magic-blockbuster-deal",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [],
+      "footnotes": [
+        "Also a top-2-protected right to swap 2029 1sts with Orlando (Orlando owes its 2029 2nd if the swap is protected); swap rights are footnotes, not assets."
+      ]
+    },
+    {
+      "group_key": "Trade 2025003",
+      "date": "2025-07-06",
+      "counterparty": "IND",
+      "verified": true,
+      "confidence": "high",
+      "picks_in": [
+        {
+          "pick_id": "2029-R2-POR",
+          "from": "IND",
+          "protections": null,
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2026_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [],
+      "footnotes": [
+        "Indiana also took a swap on Memphis's 2031 2nd (Memphis keeps the more favorable of its own and the less favorable of IND/MIA); swap rights are footnotes, not assets."
+      ]
+    },
     {
       "group_key": "Trade 2025022",
       "date": "2026-02-03",
@@ -105,9 +209,26 @@
           "confidence": "medium"
         }
       ],
-      "picks_out": [],
+      "picks_out": [
+        {
+          "pick_id": "2031-R2-DAL",
+          "to": "DET",
+          "protections": null,
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2032-R2-DET",
+          "to": "DET",
+          "protections": null,
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
       "footnotes": [
-        "Memphis sent three second-round picks to DET; per the owner these were Detroit's own seconds received on 2026 draft night for the #17->#21 swap-down and returned here for Isaiah Stewart, so they net to zero within the window and are deliberately not modelled as assets.",
+        "Memphis sent Detroit back the three seconds it got on draft night 2026 for the #17->#21 swap (Deal-2026-06-23-2): the 2031 DAL and 2032 DET 2nds are modelled; the 2029 2nd (second most favorable of NYK/DET/MIL) is conditional across three teams, so it stays a footnote. These were left unmodelled before pick-only trades existed.",
         "Received a 2032 second-round pick swap right from WAS.",
         "Memphis sent the draft rights to Tarik Biberovic (non-roster; not modelled).",
         "Pick ids corrected 2026-12-13: the 2029 seconds are Houston's (via DAL) and the Lakers' (via WAS), not DAL's and WAS's own. Salary Swish alone lists the 2033 2nd as MIL's; Hoops Rumors, RealGM and Fanspo say WAS's."
@@ -126,7 +247,234 @@
       ]
     }
   ],
+  "pick_trades": [
+    {
+      "id": "Deal-2025-06-25-1",
+      "date": "2025-06-25",
+      "counterparty": "POR",
+      "verified": true,
+      "confidence": "high",
+      "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+      "picks_in": [
+        {
+          "pick_id": "2025-R1-POR",
+          "from": "POR",
+          "protections": "unprotected (#11)",
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [
+        {
+          "pick_id": "2025-R1-ORL",
+          "to": "POR",
+          "protections": "unprotected (#16)",
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2027-R2-ATL",
+          "to": "POR",
+          "protections": null,
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2028-R1-ORL",
+          "to": "POR",
+          "protections": "unprotected",
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2028-R2-SAC",
+          "to": "POR",
+          "protections": null,
+          "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "footnotes": [
+        "Draft night 2025: Memphis drafted Yang Hansen at #16 and sent his rights, with the three picks, to Portland for #11 (Cedric Coward). Collapsed here into a pick swap before the selections; Yang's rights never appear as a Memphis asset."
+      ]
+    },
+    {
+      "id": "Deal-2025-06-26-1",
+      "date": "2025-06-26",
+      "counterparty": "GSW/HOU",
+      "verified": true,
+      "confidence": "medium",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies",
+      "picks_in": [
+        {
+          "pick_id": "2025-R2-OKC",
+          "from": "HOU",
+          "protections": "less favorable of HOU and OKC 2025 2nds (#59)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "medium"
+        },
+        {
+          "pick_id": "2032-R2-GSW",
+          "from": "GSW",
+          "protections": "top-50 protected (conveys only if 51-60)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [
+        {
+          "pick_id": "2025-R2-HOU",
+          "to": "GSW",
+          "protections": "more favorable of HOU and OKC 2025 2nds (#56)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "medium"
+        }
+      ],
+      "footnotes": [
+        "Draft night 2025: Memphis drafted Will Richard at #56 for Golden State, and Houston drafted Jahmai Mashack at #59 for Memphis. Salary Swish records one trade with Golden State dated 2025-07-06 that also brought Justinian Jessup's signing rights; the Grizzlies announced the Mashack part as coming from Houston. Collapsed into a pick swap before the selections; draft rights of non-roster players are footnotes."
+      ]
+    },
+    {
+      "id": "Deal-2026-06-23-1",
+      "date": "2026-06-23",
+      "counterparty": "OKC",
+      "verified": true,
+      "confidence": "high",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies",
+      "picks_in": [
+        {
+          "pick_id": "2026-R1-PHI",
+          "from": "OKC",
+          "protections": "unprotected (#17)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2033-R2-OKC",
+          "from": "OKC",
+          "protections": null,
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [
+        {
+          "pick_id": "2026-R1-PHX",
+          "to": "OKC",
+          "protections": "unprotected (#16)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "footnotes": [
+        "Oklahoma City also sent a 2030 2nd (most favorable of DEN/HOU/MIA); conditional multi-team picks are footnotes, not assets.",
+        "Memphis's #16 became Bennett Stirtz for OKC."
+      ]
+    },
+    {
+      "id": "Deal-2026-06-23-2",
+      "date": "2026-06-23",
+      "counterparty": "DET",
+      "verified": true,
+      "confidence": "high",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies",
+      "picks_in": [
+        {
+          "pick_id": "2026-R1-MIN",
+          "from": "DET",
+          "protections": "unprotected (#21)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2031-R2-DAL",
+          "from": "DET",
+          "protections": null,
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        },
+        {
+          "pick_id": "2032-R2-DET",
+          "from": "DET",
+          "protections": null,
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "picks_out": [
+        {
+          "pick_id": "2026-R1-PHI",
+          "to": "DET",
+          "protections": "unprotected (#17)",
+          "source_url": "https://www.salaryswish.com/trades/grizzlies",
+          "verified": true,
+          "confidence": "high"
+        }
+      ],
+      "footnotes": [
+        "Detroit also sent a 2029 2nd (second most favorable of NYK/DET/MIL); conditional multi-team picks are footnotes, not assets.",
+        "#17 became Ebuka Okorie for Detroit. Salary Swish dates this trade 2026-06-24; it is placed on draft night so it precedes the #21 selection.",
+        "All three seconds went back to Detroit on 2026-07-08 (Trade 2026006)."
+      ]
+    }
+  ],
   "draft_selections": [
+    {
+      "date": "2025-06-25",
+      "pick_no": 11,
+      "pick_id": "2025-R1-POR",
+      "player_id": 1642907,
+      "player_name": "Cedric Coward",
+      "signed": true,
+      "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+      "verified": true,
+      "confidence": "high",
+      "footnotes": [
+        "Portland's pick, from the draft-night trade (Deal-2025-06-25-1). Rookie scale contract 2025-07-07 (feed)."
+      ]
+    },
+    {
+      "date": "2025-06-26",
+      "pick_no": 48,
+      "pick_id": "2025-R2-GSW",
+      "player_id": 1642914,
+      "player_name": "Javon Small",
+      "signed": true,
+      "source_url": "https://www.basketball-reference.com/teams/MEM/2025_transactions.html",
+      "verified": true,
+      "confidence": "high",
+      "footnotes": [
+        "Golden State's pick, from Washington in the 2025-02-06 Marcus Smart trade. Two-way contract 2025-07-10 (feed)."
+      ]
+    },
+    {
+      "date": "2025-06-26",
+      "pick_no": 59,
+      "pick_id": "2025-R2-OKC",
+      "player_id": 1642942,
+      "player_name": "Jahmai Mashack",
+      "signed": true,
+      "source_url": "https://www.salaryswish.com/trades/grizzlies",
+      "verified": true,
+      "confidence": "medium",
+      "footnotes": [
+        "Oklahoma City's pick, selected by Houston and routed to Memphis (Deal-2025-06-26-1). Two-way contract 2025-11-16 (feed)."
+      ]
+    },
     {
       "date": "2026-06-23",
       "pick_no": 3,
@@ -144,15 +492,15 @@
     {
       "date": "2026-06-23",
       "pick_no": 21,
-      "pick_id": "2026-R1-PHX",
+      "pick_id": "2026-R1-MIN",
       "player_id": 1643510,
       "player_name": "Karim Lopez",
       "signed": true,
-      "source_url": "https://www.salaryswish.com/draft/2026",
+      "source_url": "https://www.salaryswish.com/trades/grizzlies",
       "verified": true,
       "confidence": "high",
       "footnotes": [
-        "Collapsed draft-night chain: Memphis sent PHX #16 (Bennett Stirtz) to OKC for PHI #17 plus OKC's 2033 2nd and a 2030 2nd (most favorable of DEN/HOU/MIA), then sent #17 (Ebuka Okorie) to DET for MIN #21 plus three DET-held seconds that went back to DET on 2026-07-08. The OKC seconds are still held but not modelled (pick-only trades have no feed row). Rookie scale contract signed 2026-07-29 (feed)."
+        "Minnesota's pick, reached by trading down twice on draft night (Deal-2026-06-23-1 and Deal-2026-06-23-2). Rookie scale contract signed 2026-07-29 (feed)."
       ]
     },
     {
@@ -187,8 +535,28 @@
       ]
     }
   ],
-  "contract_expirations": [],
+  "contract_expirations": [
+    {
+      "player_id": 1630205,
+      "player_name": "Lamar Stevens",
+      "date": "2025-06-30",
+      "source_url": "https://gleague.nba.com/news/grizzlies-sign-lamar-stevens-for-remainder-of-2024-25-season",
+      "verified": true,
+      "confidence": "high",
+      "footnotes": [
+        "Signed for the remainder of 2024-25 on 2025-03-13; the feed shows no later team for him."
+      ]
+    }
+  ],
   "drafts": [
+    {
+      "year": 2025,
+      "round1_date": "2025-06-25",
+      "round2_date": "2025-06-26",
+      "source_url": "https://en.wikipedia.org/wiki/2025_NBA_draft",
+      "verified": true,
+      "confidence": "high"
+    },
     {
       "year": 2026,
       "round1_date": "2026-06-23",

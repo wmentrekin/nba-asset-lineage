@@ -18,7 +18,7 @@ from lineage.derive import build_graph, load_inputs
 from lineage.export import build_export
 
 snapshot, curated, corrections = load_inputs(pathlib.Path("data"))
-feed = json.load(open("tests/fixtures/nba_player_movement_mem_2025_26.json"))
+feed = json.load(open("tests/fixtures/nba_player_movement_mem_2026_12.json"))
 graph = build_graph(feed, snapshot, curated, corrections)
 export = build_export(graph, snapshot)
 import sys

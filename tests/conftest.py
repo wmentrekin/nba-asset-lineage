@@ -9,7 +9,7 @@ from lineage.derive import load_inputs
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
-FEED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "nba_player_movement_mem_2025_26.json"
+FEED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "nba_player_movement_mem_2026_12.json"
 
 
 CLOUDFLARE_ENV_VARS = (

@@ -185,7 +185,7 @@ def test_strict_exits_nonzero_on_the_current_data_via_run_validate(tmp_path, mon
     fixture_path = (
         pathlib.Path(__file__).resolve().parent
         / "fixtures"
-        / "nba_player_movement_mem_2025_26.json"
+        / "nba_player_movement_mem_2026_12.json"
     )
     data_dir = pathlib.Path(__file__).resolve().parent.parent / "data"
 

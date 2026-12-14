@@ -13,7 +13,7 @@ from lineage.config import BackendError
 from lineage.db import SqliteDatabase
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-FEED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "nba_player_movement_mem_2025_26.json"
+FEED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "nba_player_movement_mem_2026_12.json"
 
 
 def test_check_db_reports_missing_cloudflare_variables_without_a_traceback(monkeypatch, capsys):
